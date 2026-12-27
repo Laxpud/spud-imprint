@@ -45,8 +45,8 @@ Windows CLI 打包与冒烟验证见 [Windows CLI 打包验证](packaging.md)；
 
 ## 二、文档维护与双语约定
 
-- 当前 `README.md` 使用中文，`README.en.md` 是英文版本；当 README 公共事实发生实质变化时，中英文版本需同步维护，保持同等信息量。
-- 面向 GitHub 首页的介绍优先写在 `README.md`，英文版不要求逐字翻译。
+- 根目录双语入口采用英文 `README.md` 与中文正式译文 `README.zh-CN.md`；当 README 公共事实发生实质变化时，中英文版本需同步维护，保持同等信息量。
+- 内部技术文档、契约、规划与讨论默认使用中文。
 - 文档重构、迁移或里程碑文档同步节点后，优先运行 `agent-docs-maintainer` 的 `audit_docs.py` 检查断链、锚点、技术文档源码路径、`CLAUDE.md` 引用与孤儿文档。
 
 ## 三、代码注释与命名语言

@@ -1,0 +1,48 @@
+[English](README.md)
+
+# Spud Imprint（正在演进为 Laxpud Colophon）
+
+一个面向打印、流媒体分享与视频输出的批量照片画框与水印工具。
+
+## 当前状态
+
+- 当前仓库内可直接运行的实现是 Python + Pillow CLI（`v0.1.0-python-prototype`），以及 `gui/` 下的 Tauri 2 最小桌面原型，均已打 tag 冻结作为参考基线。
+- 项目正在当前仓库原地演进为 **Laxpud Colophon**：纯 Rust 统一核心（`colophon-core` + 原生 `colophon-cli`）+ Flutter 跨端界面。详见[架构说明](docs/tech/architecture.md)、[v2 配置与输出规格契约](docs/specs/spec-2026-12-27-config-schema.md)与[路线图](docs/roadmap.md)。
+
+## 环境准备
+
+当前 Python CLI（`v0.1.0-python-prototype`）推荐使用 `uv`（也兼容标准库 `venv`）：
+
+```powershell
+uv venv
+uv pip install -e .
+```
+
+## 快速开始
+
+使用示例配置批量处理目录：
+
+```powershell
+python -m spud_imprint batch `
+  --input .\input `
+  --output .\output `
+  --config .\examples\config.example.toml
+```
+
+单张预览、配置校验与内置模板（`classic`、`minimal`、`poster-16x9`）：
+
+```powershell
+python -m spud_imprint validate-config --config .\examples\config.example.toml
+python -m spud_imprint preview --input .\photo.jpg --output .\preview.jpeg --template minimal
+```
+
+建议将个人配置与真实照片放在被 Git 忽略的 `local/` 目录。日常操作与完整选项见[使用说明](docs/usage.md)和[CLI 与配置参考（v1）](docs/reference.md)。
+
+## 更多文档
+
+- [当前任务（TODO）](TODO.md)
+- [路线图与 Backlog](docs/roadmap.md)
+- [使用说明](docs/usage.md)
+- [CLI 与配置参考（v1）](docs/reference.md)
+- [v2 配置与输出规格契约](docs/specs/spec-2026-12-27-config-schema.md)
+- [技术文档](docs/tech/index.md)（架构、开发与测试规范、代码导览、打包记录与 Tauri 原型说明）

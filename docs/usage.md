@@ -1,6 +1,6 @@
 # 使用说明
 
-适用范围：Python CLI 原型（`v0.1.0-python-prototype` / `e4fe2c7`）。开始前请先按 [README](../README.md) 完成本地环境准备。
+适用范围：Python CLI 原型（`v0.1.0-python-prototype` / `e4fe2c7`）。开始前请先按 [中文 README](../README.zh-CN.md)（或[英文 README](../README.md)）完成本地环境准备。
 
 日常建议将个人配置与待测照片放在被 Git 忽略的 `local/` 目录中（例如 `local/real-tests/input/`、`local/real-tests/output/` 与 `local/config.toml`），不要直接修改 `examples/config.example.toml`。
 
@@ -98,4 +98,4 @@ CLI 仅扫描 `.jpg`、`.jpeg`、`.png`、`.bmp`、`.tiff`、`.tif`。其他扩�
 
 ## 进一步阅读
 
-[CLI 与配置参考](reference.md) · [技术文档](tech/index.md) · [返回 README](../README.md)
+[CLI 与配置参考](reference.md) · [技术文档](tech/index.md) · [返回 README](../README.zh-CN.md)

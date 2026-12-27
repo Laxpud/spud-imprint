@@ -440,7 +440,7 @@ void main() {
       expect(find.text('逐字'), findsOneWidget);
 
       // Add a date watermark via quick button and pick spaced CJK date format.
-      final addDateBtn = find.text('日期水印');
+      final addDateBtn = find.widgetWithText(OutlinedButton, '日期水印');
       await tester.scrollUntilVisible(
         addDateBtn,
         -250,

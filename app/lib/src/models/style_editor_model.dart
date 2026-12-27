@@ -444,9 +444,9 @@ class StyleEditorState {
           el.remove('backdrop');
           el.remove('shadow');
           el['stroke'] = {
-            'width': {'unit': 'ratio', 'value': 0.0018},
-            'blur_radius': {'unit': 'ratio', 'value': 0.0055},
-            'color': '#000000A6',
+            'width': {'unit': 'ratio', 'value': 0.0012},
+            'blur_radius': {'unit': 'ratio', 'value': 0.0026},
+            'color': '#000000B3',
           };
           break;
         case 'outline':

@@ -691,19 +691,24 @@ class _InspectorPanelState extends State<InspectorPanel> {
           onChanged: (v) => widget.onCustomVarChanged('author', v),
         ),
         const Divider(height: 24),
-        Text('画框元素', style: textTheme.titleSmall),
-        const SizedBox(height: 8),
+        Text(
+          '添加元素',
+          style: textTheme.labelMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 6),
         Wrap(
           spacing: 6,
           runSpacing: 6,
           children: [
-            FilledButton.tonalIcon(
-              style: FilledButton.styleFrom(
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               ),
               onPressed: widget.onAddDateElement,
-              icon: const Icon(Icons.calendar_today_outlined, size: 15),
+              icon: const Icon(Icons.add, size: 15),
               label: const Text('日期水印'),
             ),
             OutlinedButton.icon(
@@ -712,7 +717,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               ),
               onPressed: widget.onAddCameraInfoElement,
-              icon: const Icon(Icons.camera_outlined, size: 15),
+              icon: const Icon(Icons.add, size: 15),
               label: const Text('拍摄参数'),
             ),
             OutlinedButton.icon(
@@ -721,7 +726,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               ),
               onPressed: widget.onAddTextElement,
-              icon: const Icon(Icons.title, size: 15),
+              icon: const Icon(Icons.add, size: 15),
               label: const Text('文字'),
             ),
             OutlinedButton.icon(
@@ -730,29 +735,49 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               ),
               onPressed: widget.onAddLogoElement,
-              icon: const Icon(Icons.verified_outlined, size: 15),
+              icon: const Icon(Icons.add, size: 15),
               label: const Text('Logo'),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
+        Text(
+          '当前画框元素（${elements.length}）',
+          style: textTheme.labelMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 6),
         if (elements.isEmpty)
           Text(
-            '当前样式暂无元素，可点击上方按钮快速添加日期水印、文字或 Logo。',
+            '当前样式暂无元素，可点击上方按钮添加。',
             style: textTheme.bodySmall,
           )
         else
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (var i = 0; i < elements.length; i++)
-                ChoiceChip(
-                  label: Text(_elementDisplayName(elements[i], i)),
-                  selected: idx == i,
-                  onSelected: (_) => widget.onSelectElement(i),
-                ),
-            ],
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: Theme.of(
+                  context,
+                ).colorScheme.outlineVariant.withValues(alpha: 0.55),
+              ),
+            ),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (var i = 0; i < elements.length; i++)
+                  ChoiceChip(
+                    avatar: Icon(_elementIcon(elements[i]), size: 15),
+                    label: Text(_elementDisplayName(elements[i], i)),
+                    selected: idx == i,
+                    onSelected: (_) => widget.onSelectElement(i),
+                  ),
+              ],
+            ),
           ),
         if (selected != null && idx != null) ...[
           const Divider(height: 24),
@@ -766,6 +791,19 @@ class _InspectorPanelState extends State<InspectorPanel> {
         ],
       ],
     );
+  }
+
+  IconData _elementIcon(Map<String, dynamic> el) {
+    final id = el['id'] as String?;
+    final kind = el['kind'] as String?;
+    if (id != null && id.startsWith('date_')) {
+      return Icons.calendar_today_outlined;
+    }
+    return switch (kind) {
+      'logo' => Icons.verified_outlined,
+      'divider' => Icons.horizontal_rule,
+      _ => Icons.text_fields,
+    };
   }
 
   String _elementDisplayName(Map<String, dynamic> el, int index) {
@@ -862,7 +900,6 @@ class _InspectorPanelState extends State<InspectorPanel> {
           ),
         ] else ...[
           _EditorSectionCard(
-            title: '位置',
             trailing: TextButton.icon(
               style: TextButton.styleFrom(
                 visualDensity: VisualDensity.compact,
@@ -889,7 +926,6 @@ class _InspectorPanelState extends State<InspectorPanel> {
           const SizedBox(height: 10),
           if (kind == 'logo') ...[
             _EditorSectionCard(
-              title: '品牌 Logo',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -982,7 +1018,6 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ),
           ] else ...[
             _EditorSectionCard(
-              title: '分割线',
               child: _FieldGroup(
                 label: '分割线颜色',
                 child: TextField(
@@ -1166,7 +1201,6 @@ class _InspectorPanelState extends State<InspectorPanel> {
       children: [
         if (currentDateToken != null) ...[
           _EditorSectionCard(
-            title: '内容',
             child: _FieldGroup(
               label: '日期格式',
               child: DropdownButtonFormField<String>(
@@ -1213,7 +1247,6 @@ class _InspectorPanelState extends State<InspectorPanel> {
           const SizedBox(height: 10),
         ],
         _EditorSectionCard(
-          title: '排版',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1222,24 +1255,27 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => _openFontPickerDialog(
-                          context,
-                          index,
-                          currentFont,
-                          uniqueFonts,
-                          st,
-                        ),
-                        child: InputDecorator(
-                          decoration: _filledDecoration(
+                      child: SizedBox(
+                        height: 40,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => _openFontPickerDialog(
                             context,
-                            suffixIcon: const Icon(Icons.search, size: 18),
+                            index,
+                            currentFont,
+                            uniqueFonts,
+                            st,
                           ),
-                          child: Text(
-                            _fontDisplayName(currentFont),
-                            overflow: TextOverflow.ellipsis,
-                            maxLines: 1,
+                          child: InputDecorator(
+                            decoration: _filledDecoration(
+                              context,
+                              suffixIcon: const Icon(Icons.search, size: 18),
+                            ),
+                            child: Text(
+                              _fontDisplayName(currentFont),
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                            ),
                           ),
                         ),
                       ),
@@ -1257,8 +1293,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           borderRadius: BorderRadius.circular(8),
                           onTap: () => widget.onPickFontForText(index),
                           child: const SizedBox(
-                            width: 42,
-                            height: 42,
+                            width: 40,
+                            height: 40,
                             child: Icon(Icons.font_download_outlined, size: 18),
                           ),
                         ),
@@ -1269,84 +1305,49 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
               const SizedBox(height: 12),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: _FieldGroup(
                       label: '字重',
-                      child: DropdownButtonFormField<int>(
-                        isExpanded: true,
-                        initialValue:
-                            const [300, 400, 500, 600, 700].contains(
-                              el['font_weight'],
-                            )
-                            ? el['font_weight'] as int
-                            : 400,
-                        decoration: _filledDecoration(context),
-                        items: const [
-                          DropdownMenuItem(value: 300, child: Text('细体 (300)')),
-                          DropdownMenuItem(value: 400, child: Text('常规 (400)')),
-                          DropdownMenuItem(value: 500, child: Text('中等 (500)')),
-                          DropdownMenuItem(value: 600, child: Text('半粗 (600)')),
-                          DropdownMenuItem(value: 700, child: Text('粗体 (700)')),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) {
-                            widget.onStyleChanged(
-                              st.updateTextElement(index, fontWeight: v),
-                            );
-                          }
-                        },
+                      child: SizedBox(
+                        height: 40,
+                        child: DropdownButtonFormField<int>(
+                          isExpanded: true,
+                          initialValue:
+                              const [300, 400, 500, 600, 700].contains(
+                                el['font_weight'],
+                              )
+                              ? el['font_weight'] as int
+                              : 400,
+                          decoration: _filledDecoration(context),
+                          items: const [
+                            DropdownMenuItem(value: 300, child: Text('细体 (300)')),
+                            DropdownMenuItem(value: 400, child: Text('常规 (400)')),
+                            DropdownMenuItem(value: 500, child: Text('中等 (500)')),
+                            DropdownMenuItem(value: 600, child: Text('半粗 (600)')),
+                            DropdownMenuItem(value: 700, child: Text('粗体 (700)')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) {
+                              widget.onStyleChanged(
+                                st.updateTextElement(index, fontWeight: v),
+                              );
+                            }
+                          },
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   _FieldGroup(
                     label: '对齐',
-                    child: SizedBox(
-                      height: 42,
-                      child: SegmentedButton<String>(
-                        showSelectedIcon: false,
-                        style: ButtonStyle(
-                          visualDensity: VisualDensity.compact,
-                          padding: WidgetStateProperty.all(
-                            const EdgeInsets.symmetric(horizontal: 10),
-                          ),
-                          shape: WidgetStateProperty.all(
-                            RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                        ),
-                        segments: const [
-                          ButtonSegment(
-                            value: 'left',
-                            tooltip: '左对齐',
-                            icon: Icon(Icons.format_align_left, size: 16),
-                          ),
-                          ButtonSegment(
-                            value: 'center',
-                            tooltip: '居中',
-                            icon: Icon(Icons.format_align_center, size: 16),
-                          ),
-                          ButtonSegment(
-                            value: 'right',
-                            tooltip: '右对齐',
-                            icon: Icon(Icons.format_align_right, size: 16),
-                          ),
-                        ],
-                        selected: {
-                          const ['left', 'center', 'right'].contains(align)
-                              ? align
-                              : 'left',
-                        },
-                        onSelectionChanged: (sel) {
-                          if (sel.isNotEmpty) {
-                            widget.onStyleChanged(
-                              st.updateTextElement(index, align: sel.first),
-                            );
-                          }
-                        },
+                    child: _AlignmentToggle(
+                      value: const ['left', 'center', 'right'].contains(align)
+                          ? align
+                          : 'left',
+                      onChanged: (val) => widget.onStyleChanged(
+                        st.updateTextElement(index, align: val),
                       ),
                     ),
                   ),
@@ -1400,7 +1401,6 @@ class _InspectorPanelState extends State<InspectorPanel> {
         ),
         const SizedBox(height: 10),
         _EditorSectionCard(
-          title: '外观与可读性',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1467,29 +1467,32 @@ class _InspectorPanelState extends State<InspectorPanel> {
               const SizedBox(height: 12),
               _FieldGroup(
                 label: '亮暗自动反色',
-                child: SegmentedButton<String>(
-                  showSelectedIcon: false,
-                  style: ButtonStyle(
-                    visualDensity: VisualDensity.compact,
-                    shape: WidgetStateProperty.all(
-                      RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    style: ButtonStyle(
+                      visualDensity: VisualDensity.compact,
+                      shape: WidgetStateProperty.all(
+                        RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                     ),
+                    segments: const [
+                      ButtonSegment(value: 'off', label: Text('关闭')),
+                      ButtonSegment(value: 'block', label: Text('整段')),
+                      ButtonSegment(value: 'per_char', label: Text('逐字')),
+                    ],
+                    selected: {contrastMode},
+                    onSelectionChanged: (sel) {
+                      if (sel.isNotEmpty) {
+                        widget.onStyleChanged(
+                          st.updateTextElement(index, contrastMode: sel.first),
+                        );
+                      }
+                    },
                   ),
-                  segments: const [
-                    ButtonSegment(value: 'off', label: Text('关闭')),
-                    ButtonSegment(value: 'block', label: Text('整段')),
-                    ButtonSegment(value: 'per_char', label: Text('逐字')),
-                  ],
-                  selected: {contrastMode},
-                  onSelectionChanged: (sel) {
-                    if (sel.isNotEmpty) {
-                      widget.onStyleChanged(
-                        st.updateTextElement(index, contrastMode: sel.first),
-                      );
-                    }
-                  },
                 ),
               ),
             ],
@@ -1497,19 +1500,33 @@ class _InspectorPanelState extends State<InspectorPanel> {
         ),
         const SizedBox(height: 10),
         _EditorSectionCard(
-          title: '位置',
-          trailing: TextButton.icon(
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            ),
-            onPressed: () => widget.onResetElementOffset(index),
-            icon: const Icon(Icons.center_focus_strong, size: 14),
-            label: const Text('归零', style: TextStyle(fontSize: 12)),
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Row(
+                children: [
+                  Text(
+                    '快捷位置',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                    ),
+                    onPressed: () => widget.onResetElementOffset(index),
+                    icon: const Icon(Icons.center_focus_strong, size: 14),
+                    label: const Text('归零', style: TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -1539,7 +1556,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
         const SizedBox(height: 6),
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.only(bottom: 8),
+          childrenPadding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
           initiallyExpanded: false,
           title: const Text('文字内容源码'),
           subtitle: Text(
@@ -1554,7 +1571,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
             TextField(
               controller: _templateController,
               maxLines: 3,
-              decoration: _filledDecoration(context, labelText: '模板源码'),
+              decoration: _filledDecoration(
+                context,
+                hintText: '输入文字或参数占位符，如 {date:%Y.%m.%d}',
+              ),
               onChanged: (v) => widget.onStyleChangedCoalesced(
                 st.updateTextElement(index, template: v),
               ),
@@ -1966,21 +1986,79 @@ class _FieldGroup extends StatelessWidget {
   }
 }
 
+class _AlignmentToggle extends StatelessWidget {
+  const _AlignmentToggle({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    const options = <(String, String, IconData)>[
+      ('left', '左对齐', Icons.format_align_left),
+      ('center', '居中', Icons.format_align_center),
+      ('right', '右对齐', Icons.format_align_right),
+    ];
+
+    return Container(
+      height: 40,
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < options.length; i++) ...[
+            if (i > 0)
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: colorScheme.outlineVariant,
+              ),
+            Tooltip(
+              message: options[i].$2,
+              child: InkWell(
+                onTap: () => onChanged(options[i].$1),
+                child: Container(
+                  width: 38,
+                  height: 40,
+                  color: value == options[i].$1
+                      ? colorScheme.secondaryContainer
+                      : Colors.transparent,
+                  alignment: Alignment.center,
+                  child: Icon(
+                    options[i].$3,
+                    size: 16,
+                    color: value == options[i].$1
+                        ? colorScheme.onSecondaryContainer
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _EditorSectionCard extends StatelessWidget {
   const _EditorSectionCard({
-    required this.title,
     required this.child,
     this.trailing,
   });
 
-  final String title;
   final Widget child;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1993,20 +2071,10 @@ class _EditorSectionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Text(
-                title,
-                style: textTheme.labelLarge?.copyWith(
-                  color: colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const Spacer(),
-              ?trailing,
-            ],
-          ),
-          const SizedBox(height: 10),
+          if (trailing != null) ...[
+            Align(alignment: Alignment.centerRight, child: trailing!),
+            const SizedBox(height: 6),
+          ],
           child,
         ],
       ),

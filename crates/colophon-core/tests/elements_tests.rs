@@ -652,9 +652,9 @@ fn feathered_backdrop_outline_and_per_char_contrast_handle_split_background() {
         el.shadow = None;
         el.contrast_mode = TextContrastMode::Off;
         el.stroke = Some(TextStrokeConfig {
-            width: Length::ratio(0.0018),
-            blur_radius: Length::ratio(0.0055),
-            color: Color::new("#000000A6"),
+            width: Length::ratio(0.0012),
+            blur_radius: Length::ratio(0.0026),
+            color: Color::new("#000000B3"),
         });
     }
     let mut halo_canvas = RgbaImage::from_pixel(
@@ -685,10 +685,10 @@ fn feathered_backdrop_outline_and_per_char_contrast_handle_split_background() {
         halo_dark > 50,
         "expected contour halo pixels hugging glyphs on white canvas, got {halo_dark}"
     );
-    let above_y = (hr.y - 35).max(0) as u32;
+    let above_y = (hr.y - 20).max(0) as u32;
     let above_px = halo_canvas.get_pixel((hr.x + hr.width as i32 / 2) as u32, above_y);
     assert!(
         above_px[0] > 250 && above_px[1] > 250 && above_px[2] > 250,
-        "expected clean white sky above glyph halo, got {above_px:?}"
+        "expected clean white sky 20px above tight glyph halo, got {above_px:?}"
     );
 }

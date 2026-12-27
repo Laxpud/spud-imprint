@@ -341,13 +341,12 @@ line_height = 1.4
 ```toml
 schema_version = 2
 kind = "job"
+style = "gallery-bottom-bar"
+profiles = ["print-4x6-300dpi", "social-2048-srgb"]
 
 [io]
 input = "./local/real-tests/input"
 output = "./local/real-tests/output"
 filename_template = "{stem}_{profile}"
 overwrite = false
-
-style = "gallery-bottom-bar"
-profiles = ["print-4x6-300dpi", "social-2048-srgb"]
 ```

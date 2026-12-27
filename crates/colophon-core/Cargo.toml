@@ -1,0 +1,12 @@
+[package]
+name = "colophon-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "Core schema, validation, and layout engine for Laxpud Colophon"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+toml = "0.8"

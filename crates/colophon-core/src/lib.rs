@@ -1,0 +1,27 @@
+pub mod geometry;
+pub mod presets;
+pub mod schema;
+pub mod validation;
+
+pub use geometry::{
+    solve_layout, GeometryError, LayoutWarning, Rect, ResolvedLayout, WarningCode,
+};
+pub use presets::{
+    builtin_profile, builtin_style, list_builtin_profiles, list_builtin_styles, resolve_profile,
+    resolve_style, PresetError, PresetInfo,
+};
+pub use schema::{
+    load_document_from_path, parse_json_document, parse_toml_document, to_json_string,
+    to_toml_string, Anchor, Aspect, BackgroundConfig, BlurFitMode, BlurredPhotoBackground, Color,
+    ColorConfig, ConfigDocument, DividerElement, DividerOrientation, ElementConfig, ExifPolicy,
+    ExportConfig, ExportFormat, FrameConfig, IccPolicy, IoConfig, JobDocument, LayoutZone, Length,
+    LengthUnit, LogoElement, LogoFallback, MetaConfig, MetadataConfig, MissingFieldPolicy,
+    Offset2D, OriginalTarget, PaddingConfig, PhotoConfig, PhotoFit, PhotoShadowConfig,
+    PrintTarget, ProfileBody, ProfileDocument, ProfileRef, Rgba, SchemaError, SocialTarget,
+    SolidBackground, StyleBody, StyleDocument, StyleRef, TargetConfig, TextAlign, TextElement,
+    TextShadowConfig, VideoTarget, SCHEMA_VERSION,
+};
+pub use validation::{
+    validate_document, validate_pair, validate_profile, validate_style, ValidationError,
+    ValidationIssue,
+};

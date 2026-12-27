@@ -1,0 +1,15 @@
+[package]
+name = "colophon-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "Native command-line interface for Laxpud Colophon"
+
+[[bin]]
+name = "colophon"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+colophon-core = { path = "../colophon-core" }
+serde_json = "1"

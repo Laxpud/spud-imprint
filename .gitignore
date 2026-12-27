@@ -48,3 +48,6 @@ BatchTool_PhotoPocess_v0.4/output/
 
 .DS_Store
 Thumbs.db
+
+# Rust workspace build artifacts.
+/target/

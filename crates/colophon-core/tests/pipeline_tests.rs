@@ -1,12 +1,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use colophon_core::{
     builtin_profile, builtin_style, encode_image, load_photo, process_icc_rgba8,
-    read_photo_metadata, render_frame_rgba, render_single, solve_layout, Aspect, ColorConfig,
-    ExifPolicy, ExportConfig, ExportFormat, IccPolicy, MetadataConfig, PrintTarget, ProfileBody,
-    SocialTarget, TargetConfig, VideoTarget, WarningCode,
+    read_photo_metadata, render_frame_rgba, render_preview, render_single, run_batch_cancellable,
+    solve_layout, Aspect, ColorConfig, ExifPolicy, ExportConfig, ExportFormat, IccPolicy,
+    MetadataConfig, PrintTarget, ProfileBody, RenderOptions, SocialTarget, TargetConfig,
+    VideoTarget, WarningCode,
 };
 use image::{ImageBuffer, Rgb, Rgba, RgbaImage};
 use little_exif::exif_tag::ExifTag;
@@ -297,4 +300,81 @@ fn renders_blurred_poster_with_shadow_and_transforms_icc_to_srgb() {
         .expect("icc transform");
     assert!(out_icc.is_some());
     assert_eq!(pixels[3], 255);
+}
+
+#[test]
+fn render_preview_returns_scaled_png_and_element_boxes() {
+    let fixture = fixture_exif_path();
+    let style = builtin_style("gallery-bottom-bar").expect("style");
+    let profile = builtin_profile("print-4x6-300dpi").expect("print");
+    let options = RenderOptions::default();
+
+    let preview = render_preview(&fixture, &style, &profile, &options, 600).expect("preview");
+    assert!(preview.preview_width.max(preview.preview_height) <= 600);
+    assert_eq!(preview.full_layout.canvas_width, 1800);
+    assert_eq!(preview.full_layout.canvas_height, 1200);
+    assert!(preview.metadata.has_exif);
+    assert!(!preview.element_boxes.is_empty());
+
+    let decoded = image::load_from_memory(&preview.png_bytes).expect("decode preview png");
+    assert_eq!(decoded.width(), preview.preview_width);
+    assert_eq!(decoded.height(), preview.preview_height);
+}
+
+#[test]
+fn run_batch_cancellable_emits_progress_and_respects_cancel() {
+    let fixture = fixture_exif_path();
+    let style = builtin_style("minimal-white").expect("style");
+    let profiles = vec![(
+        "social-2048-srgb".to_string(),
+        builtin_profile("social-2048-srgb").expect("social"),
+    )];
+    let options = RenderOptions {
+        overwrite: true,
+        ..RenderOptions::default()
+    };
+
+    // Normal run
+    let dir = unique_temp_dir("batch_progress");
+    let events = Mutex::new(Vec::new());
+    let cancel = AtomicBool::new(false);
+    let results = run_batch_cancellable(
+        &[fixture.clone()],
+        &dir,
+        &style,
+        &profiles,
+        "{stem}_{profile}",
+        &options,
+        &cancel,
+        |ev| events.lock().unwrap().push(ev),
+    );
+    assert_eq!(results.len(), 1);
+    assert!(results[0].ok);
+    let recorded = events.into_inner().unwrap();
+    assert!(recorded.len() >= 2);
+    assert_eq!(recorded.last().unwrap().completed, 1);
+    assert_eq!(recorded.last().unwrap().succeeded, 1);
+    assert!(!recorded.last().unwrap().cancelled);
+    assert!(results[0].output.is_file());
+    let _ = fs::remove_dir_all(dir);
+
+    // Pre-cancelled run writes nothing
+    let cancel_dir = unique_temp_dir("batch_cancelled");
+    let cancel_events = Mutex::new(Vec::new());
+    let cancelled_flag = AtomicBool::new(true);
+    let cancelled_results = run_batch_cancellable(
+        &[fixture],
+        &cancel_dir,
+        &style,
+        &profiles,
+        "{stem}_{profile}",
+        &options,
+        &cancelled_flag,
+        |ev| cancel_events.lock().unwrap().push(ev),
+    );
+    assert!(cancelled_results.is_empty());
+    let rec = cancel_events.into_inner().unwrap();
+    assert!(rec.last().unwrap().cancelled);
+    assert_eq!(fs::read_dir(&cancel_dir).unwrap().count(), 0);
+    let _ = fs::remove_dir_all(cancel_dir);
 }

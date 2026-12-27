@@ -9,6 +9,7 @@ use cosmic_text::{
 use image::{Rgba, RgbaImage};
 use resvg::tiny_skia::{Pixmap as ResvgPixmap, Transform as ResvgTransform};
 use resvg::usvg::{Options as UsvgOptions, Tree as UsvgTree};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::geometry::{LayoutWarning, Rect, ResolvedLayout, WarningCode};
@@ -37,6 +38,17 @@ pub enum ElementsError {
 pub struct InterpolatedTemplate {
     pub text: String,
     pub missing_fields: Vec<String>,
+}
+
+/// Pixel bounding box of a rendered overlay element along with its layout zone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RenderedElementBox {
+    pub index: usize,
+    pub id: Option<String>,
+    pub kind: String,
+    pub zone: LayoutZone,
+    pub rect: Rect,
+    pub zone_rect: Rect,
 }
 
 /// Interpolate EXIF and `{custom.<key>}` placeholders inside a text template.
@@ -116,21 +128,42 @@ pub fn render_elements_rgba(
     custom_vars: &BTreeMap<String, String>,
     logo_search_dirs: &[PathBuf],
 ) -> Result<Vec<LayoutWarning>, ElementsError> {
+    let (warnings, _) = render_elements_rgba_with_bounds(
+        canvas,
+        style,
+        layout,
+        metadata,
+        custom_vars,
+        logo_search_dirs,
+    )?;
+    Ok(warnings)
+}
+
+/// Render all configured `[[elements]]` and return both warnings and rendered pixel bounds.
+pub fn render_elements_rgba_with_bounds(
+    canvas: &mut RgbaImage,
+    style: &StyleBody,
+    layout: &ResolvedLayout,
+    metadata: &PhotoMetadata,
+    custom_vars: &BTreeMap<String, String>,
+    logo_search_dirs: &[PathBuf],
+) -> Result<(Vec<LayoutWarning>, Vec<RenderedElementBox>), ElementsError> {
     if style.elements.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
 
     let short_edge = layout.canvas_width.min(layout.canvas_height) as f64;
     let dpi = layout.target_dpi;
     let mut warnings = Vec::new();
+    let mut boxes = Vec::new();
     let mut font_system: Option<FontSystem> = None;
     let mut swash_cache = SwashCache::new();
 
-    for element in &style.elements {
+    for (index, element) in style.elements.iter().enumerate() {
         match element {
             ElementConfig::Text(el) => {
                 let fs = font_system.get_or_insert_with(FontSystem::new);
-                let w = render_text_element(
+                let (w, rect) = render_text_element(
                     canvas,
                     el,
                     layout,
@@ -142,9 +175,19 @@ pub fn render_elements_rgba(
                     &mut swash_cache,
                 )?;
                 warnings.extend(w);
+                if let Some(rect) = rect {
+                    boxes.push(RenderedElementBox {
+                        index,
+                        id: el.id.clone(),
+                        kind: "text".to_string(),
+                        zone: el.zone,
+                        rect,
+                        zone_rect: zone_rect_for(layout, el.zone),
+                    });
+                }
             }
             ElementConfig::Logo(el) => {
-                let w = render_logo_element(
+                let (w, rect) = render_logo_element(
                     canvas,
                     el,
                     layout,
@@ -154,14 +197,32 @@ pub fn render_elements_rgba(
                     logo_search_dirs,
                 )?;
                 warnings.extend(w);
+                if let Some(rect) = rect {
+                    boxes.push(RenderedElementBox {
+                        index,
+                        id: el.id.clone(),
+                        kind: "logo".to_string(),
+                        zone: el.zone,
+                        rect,
+                        zone_rect: zone_rect_for(layout, el.zone),
+                    });
+                }
             }
             ElementConfig::Divider(el) => {
-                render_divider_element(canvas, el, layout, short_edge, dpi)?;
+                let rect = render_divider_element(canvas, el, layout, short_edge, dpi)?;
+                boxes.push(RenderedElementBox {
+                    index,
+                    id: el.id.clone(),
+                    kind: "divider".to_string(),
+                    zone: el.zone,
+                    rect,
+                    zone_rect: zone_rect_for(layout, el.zone),
+                });
             }
         }
     }
 
-    Ok(warnings)
+    Ok((warnings, boxes))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -175,7 +236,7 @@ fn render_text_element(
     dpi: Option<f64>,
     font_system: &mut FontSystem,
     swash_cache: &mut SwashCache,
-) -> Result<Vec<LayoutWarning>, ElementsError> {
+) -> Result<(Vec<LayoutWarning>, Option<Rect>), ElementsError> {
     let mut warnings = Vec::new();
     let interpolated = interpolate_template(
         &el.template,
@@ -197,7 +258,7 @@ fn render_text_element(
     }
 
     if interpolated.text.trim().is_empty() {
-        return Ok(warnings);
+        return Ok((warnings, None));
     }
 
     let font_size_px = length_to_px(&el.font_size, short_edge, dpi).max(1.0) as f32;
@@ -249,7 +310,7 @@ fn render_text_element(
         line_count += 1;
     }
     if content_w <= 0.5 || line_count == 0 {
-        return Ok(warnings);
+        return Ok((warnings, None));
     }
 
     let pad_x = (font_size_px * 0.15).ceil() as i32;
@@ -325,7 +386,15 @@ fn render_text_element(
     }
 
     composite_source_over(canvas, &text_surface, origin_x, origin_y, 1.0);
-    Ok(warnings)
+    Ok((
+        warnings,
+        Some(Rect {
+            x: origin_x,
+            y: origin_y,
+            width: surf_w,
+            height: surf_h,
+        }),
+    ))
 }
 
 fn render_logo_element(
@@ -336,7 +405,7 @@ fn render_logo_element(
     short_edge: f64,
     dpi: Option<f64>,
     logo_search_dirs: &[PathBuf],
-) -> Result<Vec<LayoutWarning>, ElementsError> {
+) -> Result<(Vec<LayoutWarning>, Option<Rect>), ElementsError> {
     let mut warnings = Vec::new();
     let logo_path = find_logo_path(&el.source, metadata, logo_search_dirs);
     let Some(path) = logo_path else {
@@ -349,7 +418,7 @@ fn render_logo_element(
                     },
                     message: format!("logo SVG not found for source '{}'", el.source),
                 });
-                return Ok(warnings);
+                return Ok((warnings, None));
             }
             LogoFallback::Error => {
                 return Err(ElementsError::LogoNotFound {
@@ -429,7 +498,15 @@ fn render_logo_element(
     let (origin_x, origin_y) =
         compute_anchor_origin(zone_rect, el.anchor, target_w, target_h, off_x, off_y);
     composite_source_over(canvas, &logo_img, origin_x, origin_y, 1.0);
-    Ok(warnings)
+    Ok((
+        warnings,
+        Some(Rect {
+            x: origin_x,
+            y: origin_y,
+            width: target_w,
+            height: target_h,
+        }),
+    ))
 }
 
 fn render_divider_element(
@@ -438,7 +515,7 @@ fn render_divider_element(
     layout: &ResolvedLayout,
     short_edge: f64,
     dpi: Option<f64>,
-) -> Result<(), ElementsError> {
+) -> Result<Rect, ElementsError> {
     let color = parse_color(&el.color)?;
     let len_px = length_to_px(&el.length, short_edge, dpi).round().max(1.0) as u32;
     let thick_px = length_to_px(&el.thickness, short_edge, dpi).round().max(1.0) as u32;
@@ -453,7 +530,12 @@ fn render_divider_element(
     let off_y = length_to_px(&el.offset.y, short_edge, dpi).round() as i32;
     let (origin_x, origin_y) = compute_anchor_origin(zone_rect, el.anchor, w, h, off_x, off_y);
     composite_source_over(canvas, &divider, origin_x, origin_y, 1.0);
-    Ok(())
+    Ok(Rect {
+        x: origin_x,
+        y: origin_y,
+        width: w,
+        height: h,
+    })
 }
 
 fn resolve_font_family(

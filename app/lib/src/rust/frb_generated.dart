@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -2031230989;
+  int get rustContentHash => -542930241;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -81,6 +81,10 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  bool crateApiCoreCancelBatchExport({required String jobId});
+
+  String crateApiCoreExportStyleToml({required String styleJson});
+
   CoreInfo crateApiCoreGetCoreInfo();
 
   String crateApiCoreGetProfilePresetJson({required String id});
@@ -96,9 +100,33 @@ abstract class RustLibApi extends BaseApi {
     required String profileIdOrJson,
   });
 
+  Future<List<String>> crateApiCoreListInputImages({required String dirPath});
+
   List<PresetSummary> crateApiCoreListProfilePresets();
 
   List<PresetSummary> crateApiCoreListStylePresets();
+
+  String crateApiCoreLoadStyleConfig({required String path});
+
+  Future<PhotoInfoDto> crateApiCoreReadPhotoInfo({required String path});
+
+  Future<PreviewResultDto> crateApiCoreRenderPreview({
+    required String imagePath,
+    required String styleIdOrJson,
+    required String profileIdOrJson,
+    required int maxEdgePx,
+    required Map<String, String> customVars,
+    required List<String> logoSearchDirs,
+  });
+
+  void crateApiCoreSaveStyleConfig({
+    required String path,
+    required String styleJson,
+  });
+
+  Stream<BatchProgressDto> crateApiCoreStartBatchExport({
+    required BatchExportRequestDto request,
+  });
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -110,12 +138,64 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  bool crateApiCoreCancelBatchExport({required String jobId}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(jobId, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiCoreCancelBatchExportConstMeta,
+        argValues: [jobId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreCancelBatchExportConstMeta =>
+      const TaskConstMeta(
+        debugName: "cancel_batch_export",
+        argNames: ["jobId"],
+      );
+
+  @override
+  String crateApiCoreExportStyleToml({required String styleJson}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(styleJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCoreExportStyleTomlConstMeta,
+        argValues: [styleJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreExportStyleTomlConstMeta =>
+      const TaskConstMeta(
+        debugName: "export_style_toml",
+        argNames: ["styleJson"],
+      );
+
+  @override
   CoreInfo crateApiCoreGetCoreInfo() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_core_info,
@@ -138,7 +218,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -164,7 +244,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -189,7 +269,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 6,
             port: port_,
           );
         },
@@ -225,7 +305,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 7,
             port: port_,
           );
         },
@@ -251,12 +331,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<List<String>> crateApiCoreListInputImages({required String dirPath}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dirPath, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCoreListInputImagesConstMeta,
+        argValues: [dirPath],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreListInputImagesConstMeta =>
+      const TaskConstMeta(
+        debugName: "list_input_images",
+        argNames: ["dirPath"],
+      );
+
+  @override
   List<PresetSummary> crateApiCoreListProfilePresets() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_preset_summary,
@@ -278,7 +389,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_preset_summary,
@@ -294,10 +405,287 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiCoreListStylePresetsConstMeta =>
       const TaskConstMeta(debugName: "list_style_presets", argNames: []);
 
+  @override
+  String crateApiCoreLoadStyleConfig({required String path}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCoreLoadStyleConfigConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreLoadStyleConfigConstMeta =>
+      const TaskConstMeta(debugName: "load_style_config", argNames: ["path"]);
+
+  @override
+  Future<PhotoInfoDto> crateApiCoreReadPhotoInfo({required String path}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_photo_info_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCoreReadPhotoInfoConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreReadPhotoInfoConstMeta =>
+      const TaskConstMeta(debugName: "read_photo_info", argNames: ["path"]);
+
+  @override
+  Future<PreviewResultDto> crateApiCoreRenderPreview({
+    required String imagePath,
+    required String styleIdOrJson,
+    required String profileIdOrJson,
+    required int maxEdgePx,
+    required Map<String, String> customVars,
+    required List<String> logoSearchDirs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(imagePath, serializer);
+          sse_encode_String(styleIdOrJson, serializer);
+          sse_encode_String(profileIdOrJson, serializer);
+          sse_encode_u_32(maxEdgePx, serializer);
+          sse_encode_Map_String_String_None(customVars, serializer);
+          sse_encode_list_String(logoSearchDirs, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_preview_result_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCoreRenderPreviewConstMeta,
+        argValues: [
+          imagePath,
+          styleIdOrJson,
+          profileIdOrJson,
+          maxEdgePx,
+          customVars,
+          logoSearchDirs,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreRenderPreviewConstMeta => const TaskConstMeta(
+    debugName: "render_preview",
+    argNames: [
+      "imagePath",
+      "styleIdOrJson",
+      "profileIdOrJson",
+      "maxEdgePx",
+      "customVars",
+      "logoSearchDirs",
+    ],
+  );
+
+  @override
+  void crateApiCoreSaveStyleConfig({
+    required String path,
+    required String styleJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_String(styleJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCoreSaveStyleConfigConstMeta,
+        argValues: [path, styleJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreSaveStyleConfigConstMeta =>
+      const TaskConstMeta(
+        debugName: "save_style_config",
+        argNames: ["path", "styleJson"],
+      );
+
+  @override
+  Stream<BatchProgressDto> crateApiCoreStartBatchExport({
+    required BatchExportRequestDto request,
+  }) {
+    final sink = RustStreamSink<BatchProgressDto>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_StreamSink_batch_progress_dto_Sse(sink, serializer);
+            sse_encode_box_autoadd_batch_export_request_dto(
+              request,
+              serializer,
+            );
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 15,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_String,
+          ),
+          constMeta: kCrateApiCoreStartBatchExportConstMeta,
+          argValues: [sink, request],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiCoreStartBatchExportConstMeta =>
+      const TaskConstMeta(
+        debugName: "start_batch_export",
+        argNames: ["sink", "request"],
+      );
+
+  @protected
+  AnyhowException dco_decode_AnyhowException(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return AnyhowException(raw as String);
+  }
+
+  @protected
+  Map<String, String> dco_decode_Map_String_String_None(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Map.fromEntries(
+      dco_decode_list_record_string_string(raw)
+          .map((e) => MapEntry(e.$1, e.$2)),
+    );
+  }
+
+  @protected
+  RustStreamSink<BatchProgressDto> dco_decode_StreamSink_batch_progress_dto_Sse(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
   @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as String;
+  }
+
+  @protected
+  BatchExportRequestDto dco_decode_batch_export_request_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return BatchExportRequestDto(
+      jobId: dco_decode_String(arr[0]),
+      inputPaths: dco_decode_list_String(arr[1]),
+      outputDir: dco_decode_String(arr[2]),
+      styleIdOrJson: dco_decode_String(arr[3]),
+      profileIdsOrJson: dco_decode_list_String(arr[4]),
+      filenameTemplate: dco_decode_String(arr[5]),
+      overwrite: dco_decode_bool(arr[6]),
+      customVars: dco_decode_Map_String_String_None(arr[7]),
+      logoSearchDirs: dco_decode_list_String(arr[8]),
+    );
+  }
+
+  @protected
+  BatchItemSummaryDto dco_decode_batch_item_summary_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return BatchItemSummaryDto(
+      source: dco_decode_String(arr[0]),
+      output: dco_decode_String(arr[1]),
+      profileId: dco_decode_String(arr[2]),
+      ok: dco_decode_bool(arr[3]),
+      bytesWritten: dco_decode_u_64(arr[4]),
+      error: dco_decode_opt_String(arr[5]),
+      warnings: dco_decode_list_layout_warning_dto(arr[6]),
+    );
+  }
+
+  @protected
+  BatchProgressDto dco_decode_batch_progress_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return BatchProgressDto(
+      jobId: dco_decode_String(arr[0]),
+      completed: dco_decode_u_32(arr[1]),
+      total: dco_decode_u_32(arr[2]),
+      succeeded: dco_decode_u_32(arr[3]),
+      failed: dco_decode_u_32(arr[4]),
+      cancelled: dco_decode_bool(arr[5]),
+      done: dco_decode_bool(arr[6]),
+      latest: dco_decode_opt_box_autoadd_batch_item_summary_dto(arr[7]),
+    );
+  }
+
+  @protected
+  bool dco_decode_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
+  BatchExportRequestDto dco_decode_box_autoadd_batch_export_request_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_batch_export_request_dto(raw);
+  }
+
+  @protected
+  BatchItemSummaryDto dco_decode_box_autoadd_batch_item_summary_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_batch_item_summary_dto(raw);
   }
 
   @protected
@@ -396,15 +784,84 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<PreviewElementBoxDto> dco_decode_list_preview_element_box_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_preview_element_box_dto)
+        .toList();
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
   }
 
   @protected
+  List<(String, String)> dco_decode_list_record_string_string(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_record_string_string).toList();
+  }
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  BatchItemSummaryDto? dco_decode_opt_box_autoadd_batch_item_summary_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_batch_item_summary_dto(raw);
+  }
+
+  @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_f_64(raw);
+  }
+
+  @protected
+  PhotoInfoDto dco_decode_photo_info_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return PhotoInfoDto(
+      path: dco_decode_String(arr[0]),
+      width: dco_decode_u_32(arr[1]),
+      height: dco_decode_u_32(arr[2]),
+      hasIcc: dco_decode_bool(arr[3]),
+      metadata: dco_decode_photo_metadata_dto(arr[4]),
+    );
+  }
+
+  @protected
+  PhotoMetadataDto dco_decode_photo_metadata_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    return PhotoMetadataDto(
+      make: dco_decode_opt_String(arr[0]),
+      model: dco_decode_opt_String(arr[1]),
+      lens: dco_decode_opt_String(arr[2]),
+      focalLength: dco_decode_opt_String(arr[3]),
+      focalLength35Mm: dco_decode_opt_String(arr[4]),
+      aperture: dco_decode_opt_String(arr[5]),
+      shutterSpeed: dco_decode_opt_String(arr[6]),
+      iso: dco_decode_opt_String(arr[7]),
+      date: dco_decode_opt_String(arr[8]),
+      datetime: dco_decode_opt_String(arr[9]),
+      orientation: dco_decode_u_32(arr[10]),
+      hasExif: dco_decode_bool(arr[11]),
+    );
   }
 
   @protected
@@ -421,9 +878,59 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PreviewElementBoxDto dco_decode_preview_element_box_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return PreviewElementBoxDto(
+      index: dco_decode_u_32(arr[0]),
+      id: dco_decode_opt_String(arr[1]),
+      kind: dco_decode_String(arr[2]),
+      zone: dco_decode_String(arr[3]),
+      rect: dco_decode_layout_rect_dto(arr[4]),
+      zoneRect: dco_decode_layout_rect_dto(arr[5]),
+    );
+  }
+
+  @protected
+  PreviewResultDto dco_decode_preview_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return PreviewResultDto(
+      pngBytes: dco_decode_list_prim_u_8_strict(arr[0]),
+      previewWidth: dco_decode_u_32(arr[1]),
+      previewHeight: dco_decode_u_32(arr[2]),
+      fullLayout: dco_decode_layout_inspection_dto(arr[3]),
+      previewLayout: dco_decode_layout_inspection_dto(arr[4]),
+      elementBoxes: dco_decode_list_preview_element_box_dto(arr[5]),
+      metadata: dco_decode_photo_metadata_dto(arr[6]),
+      warnings: dco_decode_list_layout_warning_dto(arr[7]),
+    );
+  }
+
+  @protected
+  (String, String) dco_decode_record_string_string(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2) {
+      throw Exception('Expected 2 elements, got ${arr.length}');
+    }
+    return (dco_decode_String(arr[0]), dco_decode_String(arr[1]));
+  }
+
+  @protected
   int dco_decode_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  BigInt dco_decode_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeU64(raw);
   }
 
   @protected
@@ -439,10 +946,131 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_String(deserializer);
+    return AnyhowException(inner);
+  }
+
+  @protected
+  Map<String, String> sse_decode_Map_String_String_None(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_list_record_string_string(deserializer);
+    return Map.fromEntries(inner.map((e) => MapEntry(e.$1, e.$2)));
+  }
+
+  @protected
+  RustStreamSink<BatchProgressDto> sse_decode_StreamSink_batch_progress_dto_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
     return utf8.decoder.convert(inner);
+  }
+
+  @protected
+  BatchExportRequestDto sse_decode_batch_export_request_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_jobId = sse_decode_String(deserializer);
+    var var_inputPaths = sse_decode_list_String(deserializer);
+    var var_outputDir = sse_decode_String(deserializer);
+    var var_styleIdOrJson = sse_decode_String(deserializer);
+    var var_profileIdsOrJson = sse_decode_list_String(deserializer);
+    var var_filenameTemplate = sse_decode_String(deserializer);
+    var var_overwrite = sse_decode_bool(deserializer);
+    var var_customVars = sse_decode_Map_String_String_None(deserializer);
+    var var_logoSearchDirs = sse_decode_list_String(deserializer);
+    return BatchExportRequestDto(
+      jobId: var_jobId,
+      inputPaths: var_inputPaths,
+      outputDir: var_outputDir,
+      styleIdOrJson: var_styleIdOrJson,
+      profileIdsOrJson: var_profileIdsOrJson,
+      filenameTemplate: var_filenameTemplate,
+      overwrite: var_overwrite,
+      customVars: var_customVars,
+      logoSearchDirs: var_logoSearchDirs,
+    );
+  }
+
+  @protected
+  BatchItemSummaryDto sse_decode_batch_item_summary_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_source = sse_decode_String(deserializer);
+    var var_output = sse_decode_String(deserializer);
+    var var_profileId = sse_decode_String(deserializer);
+    var var_ok = sse_decode_bool(deserializer);
+    var var_bytesWritten = sse_decode_u_64(deserializer);
+    var var_error = sse_decode_opt_String(deserializer);
+    var var_warnings = sse_decode_list_layout_warning_dto(deserializer);
+    return BatchItemSummaryDto(
+      source: var_source,
+      output: var_output,
+      profileId: var_profileId,
+      ok: var_ok,
+      bytesWritten: var_bytesWritten,
+      error: var_error,
+      warnings: var_warnings,
+    );
+  }
+
+  @protected
+  BatchProgressDto sse_decode_batch_progress_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_jobId = sse_decode_String(deserializer);
+    var var_completed = sse_decode_u_32(deserializer);
+    var var_total = sse_decode_u_32(deserializer);
+    var var_succeeded = sse_decode_u_32(deserializer);
+    var var_failed = sse_decode_u_32(deserializer);
+    var var_cancelled = sse_decode_bool(deserializer);
+    var var_done = sse_decode_bool(deserializer);
+    var var_latest = sse_decode_opt_box_autoadd_batch_item_summary_dto(
+      deserializer,
+    );
+    return BatchProgressDto(
+      jobId: var_jobId,
+      completed: var_completed,
+      total: var_total,
+      succeeded: var_succeeded,
+      failed: var_failed,
+      cancelled: var_cancelled,
+      done: var_done,
+      latest: var_latest,
+    );
+  }
+
+  @protected
+  bool sse_decode_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  BatchExportRequestDto sse_decode_box_autoadd_batch_export_request_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_batch_export_request_dto(deserializer));
+  }
+
+  @protected
+  BatchItemSummaryDto sse_decode_box_autoadd_batch_item_summary_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_batch_item_summary_dto(deserializer));
   }
 
   @protected
@@ -569,10 +1197,62 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<PreviewElementBoxDto> sse_decode_list_preview_element_box_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <PreviewElementBoxDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_preview_element_box_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  List<(String, String)> sse_decode_list_record_string_string(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <(String, String)>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_record_string_string(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  BatchItemSummaryDto? sse_decode_opt_box_autoadd_batch_item_summary_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_batch_item_summary_dto(deserializer));
+    } else {
+      return null;
+    }
   }
 
   @protected
@@ -584,6 +1264,54 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     } else {
       return null;
     }
+  }
+
+  @protected
+  PhotoInfoDto sse_decode_photo_info_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_String(deserializer);
+    var var_width = sse_decode_u_32(deserializer);
+    var var_height = sse_decode_u_32(deserializer);
+    var var_hasIcc = sse_decode_bool(deserializer);
+    var var_metadata = sse_decode_photo_metadata_dto(deserializer);
+    return PhotoInfoDto(
+      path: var_path,
+      width: var_width,
+      height: var_height,
+      hasIcc: var_hasIcc,
+      metadata: var_metadata,
+    );
+  }
+
+  @protected
+  PhotoMetadataDto sse_decode_photo_metadata_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_make = sse_decode_opt_String(deserializer);
+    var var_model = sse_decode_opt_String(deserializer);
+    var var_lens = sse_decode_opt_String(deserializer);
+    var var_focalLength = sse_decode_opt_String(deserializer);
+    var var_focalLength35Mm = sse_decode_opt_String(deserializer);
+    var var_aperture = sse_decode_opt_String(deserializer);
+    var var_shutterSpeed = sse_decode_opt_String(deserializer);
+    var var_iso = sse_decode_opt_String(deserializer);
+    var var_date = sse_decode_opt_String(deserializer);
+    var var_datetime = sse_decode_opt_String(deserializer);
+    var var_orientation = sse_decode_u_32(deserializer);
+    var var_hasExif = sse_decode_bool(deserializer);
+    return PhotoMetadataDto(
+      make: var_make,
+      model: var_model,
+      lens: var_lens,
+      focalLength: var_focalLength,
+      focalLength35Mm: var_focalLength35Mm,
+      aperture: var_aperture,
+      shutterSpeed: var_shutterSpeed,
+      iso: var_iso,
+      date: var_date,
+      datetime: var_datetime,
+      orientation: var_orientation,
+      hasExif: var_hasExif,
+    );
   }
 
   @protected
@@ -600,9 +1328,71 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PreviewElementBoxDto sse_decode_preview_element_box_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_index = sse_decode_u_32(deserializer);
+    var var_id = sse_decode_opt_String(deserializer);
+    var var_kind = sse_decode_String(deserializer);
+    var var_zone = sse_decode_String(deserializer);
+    var var_rect = sse_decode_layout_rect_dto(deserializer);
+    var var_zoneRect = sse_decode_layout_rect_dto(deserializer);
+    return PreviewElementBoxDto(
+      index: var_index,
+      id: var_id,
+      kind: var_kind,
+      zone: var_zone,
+      rect: var_rect,
+      zoneRect: var_zoneRect,
+    );
+  }
+
+  @protected
+  PreviewResultDto sse_decode_preview_result_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_pngBytes = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_previewWidth = sse_decode_u_32(deserializer);
+    var var_previewHeight = sse_decode_u_32(deserializer);
+    var var_fullLayout = sse_decode_layout_inspection_dto(deserializer);
+    var var_previewLayout = sse_decode_layout_inspection_dto(deserializer);
+    var var_elementBoxes = sse_decode_list_preview_element_box_dto(
+      deserializer,
+    );
+    var var_metadata = sse_decode_photo_metadata_dto(deserializer);
+    var var_warnings = sse_decode_list_layout_warning_dto(deserializer);
+    return PreviewResultDto(
+      pngBytes: var_pngBytes,
+      previewWidth: var_previewWidth,
+      previewHeight: var_previewHeight,
+      fullLayout: var_fullLayout,
+      previewLayout: var_previewLayout,
+      elementBoxes: var_elementBoxes,
+      metadata: var_metadata,
+      warnings: var_warnings,
+    );
+  }
+
+  @protected
+  (String, String) sse_decode_record_string_string(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field0 = sse_decode_String(deserializer);
+    var var_field1 = sse_decode_String(deserializer);
+    return (var_field0, var_field1);
+  }
+
+  @protected
   int sse_decode_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint32();
+  }
+
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getBigUint64();
   }
 
   @protected
@@ -617,15 +1407,119 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  bool sse_decode_bool(SseDeserializer deserializer) {
+  void sse_encode_AnyhowException(
+    AnyhowException self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getUint8() != 0;
+    sse_encode_String(self.message, serializer);
+  }
+
+  @protected
+  void sse_encode_Map_String_String_None(
+    Map<String, String> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_record_string_string(
+      self.entries.map((e) => (e.key, e.value)).toList(),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_StreamSink_batch_progress_dto_Sse(
+    RustStreamSink<BatchProgressDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_batch_progress_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
   }
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
+  }
+
+  @protected
+  void sse_encode_batch_export_request_dto(
+    BatchExportRequestDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.jobId, serializer);
+    sse_encode_list_String(self.inputPaths, serializer);
+    sse_encode_String(self.outputDir, serializer);
+    sse_encode_String(self.styleIdOrJson, serializer);
+    sse_encode_list_String(self.profileIdsOrJson, serializer);
+    sse_encode_String(self.filenameTemplate, serializer);
+    sse_encode_bool(self.overwrite, serializer);
+    sse_encode_Map_String_String_None(self.customVars, serializer);
+    sse_encode_list_String(self.logoSearchDirs, serializer);
+  }
+
+  @protected
+  void sse_encode_batch_item_summary_dto(
+    BatchItemSummaryDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.source, serializer);
+    sse_encode_String(self.output, serializer);
+    sse_encode_String(self.profileId, serializer);
+    sse_encode_bool(self.ok, serializer);
+    sse_encode_u_64(self.bytesWritten, serializer);
+    sse_encode_opt_String(self.error, serializer);
+    sse_encode_list_layout_warning_dto(self.warnings, serializer);
+  }
+
+  @protected
+  void sse_encode_batch_progress_dto(
+    BatchProgressDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.jobId, serializer);
+    sse_encode_u_32(self.completed, serializer);
+    sse_encode_u_32(self.total, serializer);
+    sse_encode_u_32(self.succeeded, serializer);
+    sse_encode_u_32(self.failed, serializer);
+    sse_encode_bool(self.cancelled, serializer);
+    sse_encode_bool(self.done, serializer);
+    sse_encode_opt_box_autoadd_batch_item_summary_dto(self.latest, serializer);
+  }
+
+  @protected
+  void sse_encode_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_batch_export_request_dto(
+    BatchExportRequestDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_batch_export_request_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_batch_item_summary_dto(
+    BatchItemSummaryDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_batch_item_summary_dto(self, serializer);
   }
 
   @protected
@@ -728,6 +1622,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_preview_element_box_dto(
+    List<PreviewElementBoxDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_preview_element_box_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -735,6 +1641,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_list_record_string_string(
+    List<(String, String)> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_record_string_string(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_batch_item_summary_dto(
+    BatchItemSummaryDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_batch_item_summary_dto(self, serializer);
+    }
   }
 
   @protected
@@ -748,6 +1689,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_photo_info_dto(PhotoInfoDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.path, serializer);
+    sse_encode_u_32(self.width, serializer);
+    sse_encode_u_32(self.height, serializer);
+    sse_encode_bool(self.hasIcc, serializer);
+    sse_encode_photo_metadata_dto(self.metadata, serializer);
+  }
+
+  @protected
+  void sse_encode_photo_metadata_dto(
+    PhotoMetadataDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.make, serializer);
+    sse_encode_opt_String(self.model, serializer);
+    sse_encode_opt_String(self.lens, serializer);
+    sse_encode_opt_String(self.focalLength, serializer);
+    sse_encode_opt_String(self.focalLength35Mm, serializer);
+    sse_encode_opt_String(self.aperture, serializer);
+    sse_encode_opt_String(self.shutterSpeed, serializer);
+    sse_encode_opt_String(self.iso, serializer);
+    sse_encode_opt_String(self.date, serializer);
+    sse_encode_opt_String(self.datetime, serializer);
+    sse_encode_u_32(self.orientation, serializer);
+    sse_encode_bool(self.hasExif, serializer);
+  }
+
+  @protected
   void sse_encode_preset_summary(PresetSummary self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
@@ -756,9 +1727,55 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_preview_element_box_dto(
+    PreviewElementBoxDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.index, serializer);
+    sse_encode_opt_String(self.id, serializer);
+    sse_encode_String(self.kind, serializer);
+    sse_encode_String(self.zone, serializer);
+    sse_encode_layout_rect_dto(self.rect, serializer);
+    sse_encode_layout_rect_dto(self.zoneRect, serializer);
+  }
+
+  @protected
+  void sse_encode_preview_result_dto(
+    PreviewResultDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.pngBytes, serializer);
+    sse_encode_u_32(self.previewWidth, serializer);
+    sse_encode_u_32(self.previewHeight, serializer);
+    sse_encode_layout_inspection_dto(self.fullLayout, serializer);
+    sse_encode_layout_inspection_dto(self.previewLayout, serializer);
+    sse_encode_list_preview_element_box_dto(self.elementBoxes, serializer);
+    sse_encode_photo_metadata_dto(self.metadata, serializer);
+    sse_encode_list_layout_warning_dto(self.warnings, serializer);
+  }
+
+  @protected
+  void sse_encode_record_string_string(
+    (String, String) self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.$1, serializer);
+    sse_encode_String(self.$2, serializer);
+  }
+
+  @protected
   void sse_encode_u_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint32(self);
+  }
+
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putBigUint64(self);
   }
 
   @protected
@@ -770,11 +1787,5 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_unit(void self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-  }
-
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putUint8(self ? 1 : 0);
   }
 }

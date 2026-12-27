@@ -11,7 +11,8 @@ pub mod validation;
 
 pub use color::{process_icc_rgba8, ColorError};
 pub use elements::{
-    interpolate_template, render_elements_rgba, ElementsError, InterpolatedTemplate,
+    interpolate_template, render_elements_rgba, render_elements_rgba_with_bounds, ElementsError,
+    InterpolatedTemplate, RenderedElementBox,
 };
 pub use export::{encode_image, EncodedImage, ExportError};
 pub use geometry::{
@@ -23,8 +24,9 @@ pub use imaging::{
 };
 pub use metadata::{apply_exif_policy, read_photo_metadata, MetadataError, PhotoMetadata};
 pub use pipeline::{
-    collect_input_images, render_single, render_single_with_options, run_batch,
-    run_batch_with_options, BatchItemResult, PipelineError, RenderOptions, RenderReport,
+    collect_input_images, render_preview, render_preview_from_loaded, render_single,
+    render_single_with_options, run_batch, run_batch_cancellable, run_batch_with_options,
+    BatchItemResult, BatchProgressEvent, PipelineError, PreviewOutput, RenderOptions, RenderReport,
     SUPPORTED_EXTENSIONS,
 };
 pub use presets::{

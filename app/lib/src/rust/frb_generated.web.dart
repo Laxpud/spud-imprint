@@ -24,10 +24,116 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   @protected
+  AnyhowException dco_decode_AnyhowException(dynamic raw);
+
+  @protected
+  Map<String, String> dco_decode_Map_String_String_None(dynamic raw);
+
+  @protected
+  RustStreamSink<BatchProgressDto> dco_decode_StreamSink_batch_progress_dto_Sse(
+    dynamic raw,
+  );
+
+  @protected
   String dco_decode_String(dynamic raw);
 
   @protected
+  BatchExportRequestDto dco_decode_batch_export_request_dto(dynamic raw);
+
+  @protected
+  BatchItemSummaryDto dco_decode_batch_item_summary_dto(dynamic raw);
+
+  @protected
+  BatchProgressDto dco_decode_batch_progress_dto(dynamic raw);
+
+  @protected
+  bool dco_decode_bool(dynamic raw);
+
+  @protected
+  BatchExportRequestDto dco_decode_box_autoadd_batch_export_request_dto(
+    dynamic raw,
+  );
+
+  @protected
+  BatchItemSummaryDto dco_decode_box_autoadd_batch_item_summary_dto(
+    dynamic raw,
+  );
+
+  @protected
+  double dco_decode_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  CoreInfo dco_decode_core_info(dynamic raw);
+
+  @protected
+  double dco_decode_f_64(dynamic raw);
+
+  @protected
+  int dco_decode_i_32(dynamic raw);
+
+  @protected
+  LayoutInspectionDto dco_decode_layout_inspection_dto(dynamic raw);
+
+  @protected
+  LayoutRectDto dco_decode_layout_rect_dto(dynamic raw);
+
+  @protected
+  LayoutWarningDto dco_decode_layout_warning_dto(dynamic raw);
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<LayoutWarningDto> dco_decode_list_layout_warning_dto(dynamic raw);
+
+  @protected
+  List<PresetSummary> dco_decode_list_preset_summary(dynamic raw);
+
+  @protected
+  List<PreviewElementBoxDto> dco_decode_list_preview_element_box_dto(
+    dynamic raw,
+  );
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<(String, String)> dco_decode_list_record_string_string(dynamic raw);
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  BatchItemSummaryDto? dco_decode_opt_box_autoadd_batch_item_summary_dto(
+    dynamic raw,
+  );
+
+  @protected
+  double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  PhotoInfoDto dco_decode_photo_info_dto(dynamic raw);
+
+  @protected
+  PhotoMetadataDto dco_decode_photo_metadata_dto(dynamic raw);
+
+  @protected
+  PresetSummary dco_decode_preset_summary(dynamic raw);
+
+  @protected
+  PreviewElementBoxDto dco_decode_preview_element_box_dto(dynamic raw);
+
+  @protected
+  PreviewResultDto dco_decode_preview_result_dto(dynamic raw);
+
+  @protected
+  (String, String) dco_decode_record_string_string(dynamic raw);
+
+  @protected
+  int dco_decode_u_32(dynamic raw);
+
+  @protected
+  BigInt dco_decode_u_64(dynamic raw);
 
   @protected
   int dco_decode_u_8(dynamic raw);
@@ -36,10 +142,134 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
+
+  @protected
+  Map<String, String> sse_decode_Map_String_String_None(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<BatchProgressDto> sse_decode_StreamSink_batch_progress_dto_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  BatchExportRequestDto sse_decode_batch_export_request_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BatchItemSummaryDto sse_decode_batch_item_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BatchProgressDto sse_decode_batch_progress_dto(SseDeserializer deserializer);
+
+  @protected
+  bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  BatchExportRequestDto sse_decode_box_autoadd_batch_export_request_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BatchItemSummaryDto sse_decode_box_autoadd_batch_item_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
+  CoreInfo sse_decode_core_info(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer);
+
+  @protected
+  LayoutInspectionDto sse_decode_layout_inspection_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LayoutRectDto sse_decode_layout_rect_dto(SseDeserializer deserializer);
+
+  @protected
+  LayoutWarningDto sse_decode_layout_warning_dto(SseDeserializer deserializer);
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<LayoutWarningDto> sse_decode_list_layout_warning_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PresetSummary> sse_decode_list_preset_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PreviewElementBoxDto> sse_decode_list_preview_element_box_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<(String, String)> sse_decode_list_record_string_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  BatchItemSummaryDto? sse_decode_opt_box_autoadd_batch_item_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
+  PhotoInfoDto sse_decode_photo_info_dto(SseDeserializer deserializer);
+
+  @protected
+  PhotoMetadataDto sse_decode_photo_metadata_dto(SseDeserializer deserializer);
+
+  @protected
+  PresetSummary sse_decode_preset_summary(SseDeserializer deserializer);
+
+  @protected
+  PreviewElementBoxDto sse_decode_preview_element_box_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PreviewResultDto sse_decode_preview_result_dto(SseDeserializer deserializer);
+
+  @protected
+  (String, String) sse_decode_record_string_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  int sse_decode_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
@@ -48,13 +278,106 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
-  int sse_decode_i_32(SseDeserializer deserializer);
+  void sse_encode_AnyhowException(
+    AnyhowException self,
+    SseSerializer serializer,
+  );
 
   @protected
-  bool sse_decode_bool(SseDeserializer deserializer);
+  void sse_encode_Map_String_String_None(
+    Map<String, String> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_batch_progress_dto_Sse(
+    RustStreamSink<BatchProgressDto> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_batch_export_request_dto(
+    BatchExportRequestDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_batch_item_summary_dto(
+    BatchItemSummaryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_batch_progress_dto(
+    BatchProgressDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_batch_export_request_dto(
+    BatchExportRequestDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_batch_item_summary_dto(
+    BatchItemSummaryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_info(CoreInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_layout_inspection_dto(
+    LayoutInspectionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_layout_rect_dto(LayoutRectDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_layout_warning_dto(
+    LayoutWarningDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_layout_warning_dto(
+    List<LayoutWarningDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_preset_summary(
+    List<PresetSummary> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_preview_element_box_dto(
+    List<PreviewElementBoxDto> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_u_8_strict(
@@ -63,16 +386,64 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_record_string_string(
+    List<(String, String)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_batch_item_summary_dto(
+    BatchItemSummaryDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_photo_info_dto(PhotoInfoDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_photo_metadata_dto(
+    PhotoMetadataDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_preset_summary(PresetSummary self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_preview_element_box_dto(
+    PreviewElementBoxDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_preview_result_dto(
+    PreviewResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_string_string(
+    (String, String) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_i_32(int self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer);
 }
 
 // Section: wire_class

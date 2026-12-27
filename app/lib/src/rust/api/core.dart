@@ -7,8 +7,9 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `map_rect`, `resolve_profile_arg`, `resolve_style_arg`, `warning_code_name`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `build_render_options`, `build_style_document`, `cancel_registry`, `layout_zone_name`, `load_photo_cached`, `map_layout`, `map_metadata`, `map_rect`, `photo_cache`, `profile_label`, `resolve_profile_arg`, `resolve_style_arg`, `warning_code_name`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CachedPhoto`, `CancelGuard`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Return version, schema version, and supported input image extensions.
 CoreInfo getCoreInfo() => RustLib.instance.api.crateApiCoreGetCoreInfo();
@@ -29,6 +30,14 @@ String getStylePresetJson({required String id}) =>
 String getProfilePresetJson({required String id}) =>
     RustLib.instance.api.crateApiCoreGetProfilePresetJson(id: id);
 
+/// Collect supported input image paths inside a directory, sorted by filename.
+Future<List<String>> listInputImages({required String dirPath}) =>
+    RustLib.instance.api.crateApiCoreListInputImages(dirPath: dirPath);
+
+/// Load a photo (with single-entry cache) and return its oriented dimensions, ICC flag, and EXIF.
+Future<PhotoInfoDto> readPhotoInfo({required String path}) =>
+    RustLib.instance.api.crateApiCoreReadPhotoInfo(path: path);
+
 /// Solve canvas geometry, photo placement, bar regions, and DPI warnings.
 ///
 /// Both `style_id_or_json` and `profile_id_or_json` accept either a built-in preset ID
@@ -44,6 +53,191 @@ Future<LayoutInspectionDto> inspectLayout({
   styleIdOrJson: styleIdOrJson,
   profileIdOrJson: profileIdOrJson,
 );
+
+/// Render a fast same-kernel preview PNG with element bounding boxes for interactive drag adjustment.
+Future<PreviewResultDto> renderPreview({
+  required String imagePath,
+  required String styleIdOrJson,
+  required String profileIdOrJson,
+  required int maxEdgePx,
+  required Map<String, String> customVars,
+  required List<String> logoSearchDirs,
+}) => RustLib.instance.api.crateApiCoreRenderPreview(
+  imagePath: imagePath,
+  styleIdOrJson: styleIdOrJson,
+  profileIdOrJson: profileIdOrJson,
+  maxEdgePx: maxEdgePx,
+  customVars: customVars,
+  logoSearchDirs: logoSearchDirs,
+);
+
+/// Validate a `StyleBody` JSON string and serialize it as a v2 TOML `style` document.
+String exportStyleToml({required String styleJson}) =>
+    RustLib.instance.api.crateApiCoreExportStyleToml(styleJson: styleJson);
+
+/// Validate and save a `StyleBody` JSON string as a v2 `.toml` or `.json` style config file.
+void saveStyleConfig({required String path, required String styleJson}) =>
+    RustLib.instance.api.crateApiCoreSaveStyleConfig(
+      path: path,
+      styleJson: styleJson,
+    );
+
+/// Load and validate a v2 `.toml` or `.json` style config file and return its `StyleBody` JSON.
+String loadStyleConfig({required String path}) =>
+    RustLib.instance.api.crateApiCoreLoadStyleConfig(path: path);
+
+/// Execute a cancellable parallel batch export, streaming progress snapshots to Flutter.
+Stream<BatchProgressDto> startBatchExport({
+  required BatchExportRequestDto request,
+}) => RustLib.instance.api.crateApiCoreStartBatchExport(request: request);
+
+/// Request cooperative cancellation of an active batch export job.
+bool cancelBatchExport({required String jobId}) =>
+    RustLib.instance.api.crateApiCoreCancelBatchExport(jobId: jobId);
+
+/// Parameters for starting a cancellable parallel batch export job.
+class BatchExportRequestDto {
+  final String jobId;
+  final List<String> inputPaths;
+  final String outputDir;
+  final String styleIdOrJson;
+  final List<String> profileIdsOrJson;
+  final String filenameTemplate;
+  final bool overwrite;
+  final Map<String, String> customVars;
+  final List<String> logoSearchDirs;
+
+  const BatchExportRequestDto({
+    required this.jobId,
+    required this.inputPaths,
+    required this.outputDir,
+    required this.styleIdOrJson,
+    required this.profileIdsOrJson,
+    required this.filenameTemplate,
+    required this.overwrite,
+    required this.customVars,
+    required this.logoSearchDirs,
+  });
+
+  @override
+  int get hashCode =>
+      jobId.hashCode ^
+      inputPaths.hashCode ^
+      outputDir.hashCode ^
+      styleIdOrJson.hashCode ^
+      profileIdsOrJson.hashCode ^
+      filenameTemplate.hashCode ^
+      overwrite.hashCode ^
+      customVars.hashCode ^
+      logoSearchDirs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BatchExportRequestDto &&
+          runtimeType == other.runtimeType &&
+          jobId == other.jobId &&
+          inputPaths == other.inputPaths &&
+          outputDir == other.outputDir &&
+          styleIdOrJson == other.styleIdOrJson &&
+          profileIdsOrJson == other.profileIdsOrJson &&
+          filenameTemplate == other.filenameTemplate &&
+          overwrite == other.overwrite &&
+          customVars == other.customVars &&
+          logoSearchDirs == other.logoSearchDirs;
+}
+
+/// Summary of one finished batch export item.
+class BatchItemSummaryDto {
+  final String source;
+  final String output;
+  final String profileId;
+  final bool ok;
+  final BigInt bytesWritten;
+  final String? error;
+  final List<LayoutWarningDto> warnings;
+
+  const BatchItemSummaryDto({
+    required this.source,
+    required this.output,
+    required this.profileId,
+    required this.ok,
+    required this.bytesWritten,
+    this.error,
+    required this.warnings,
+  });
+
+  @override
+  int get hashCode =>
+      source.hashCode ^
+      output.hashCode ^
+      profileId.hashCode ^
+      ok.hashCode ^
+      bytesWritten.hashCode ^
+      error.hashCode ^
+      warnings.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BatchItemSummaryDto &&
+          runtimeType == other.runtimeType &&
+          source == other.source &&
+          output == other.output &&
+          profileId == other.profileId &&
+          ok == other.ok &&
+          bytesWritten == other.bytesWritten &&
+          error == other.error &&
+          warnings == other.warnings;
+}
+
+/// Progress snapshot streamed to Flutter during batch export.
+class BatchProgressDto {
+  final String jobId;
+  final int completed;
+  final int total;
+  final int succeeded;
+  final int failed;
+  final bool cancelled;
+  final bool done;
+  final BatchItemSummaryDto? latest;
+
+  const BatchProgressDto({
+    required this.jobId,
+    required this.completed,
+    required this.total,
+    required this.succeeded,
+    required this.failed,
+    required this.cancelled,
+    required this.done,
+    this.latest,
+  });
+
+  @override
+  int get hashCode =>
+      jobId.hashCode ^
+      completed.hashCode ^
+      total.hashCode ^
+      succeeded.hashCode ^
+      failed.hashCode ^
+      cancelled.hashCode ^
+      done.hashCode ^
+      latest.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BatchProgressDto &&
+          runtimeType == other.runtimeType &&
+          jobId == other.jobId &&
+          completed == other.completed &&
+          total == other.total &&
+          succeeded == other.succeeded &&
+          failed == other.failed &&
+          cancelled == other.cancelled &&
+          done == other.done &&
+          latest == other.latest;
+}
 
 /// Basic metadata describing the linked `colophon-core` library.
 class CoreInfo {
@@ -175,6 +369,106 @@ class LayoutWarningDto {
           message == other.message;
 }
 
+/// Basic photo dimensions, ICC presence, and EXIF metadata.
+class PhotoInfoDto {
+  final String path;
+  final int width;
+  final int height;
+  final bool hasIcc;
+  final PhotoMetadataDto metadata;
+
+  const PhotoInfoDto({
+    required this.path,
+    required this.width,
+    required this.height,
+    required this.hasIcc,
+    required this.metadata,
+  });
+
+  @override
+  int get hashCode =>
+      path.hashCode ^
+      width.hashCode ^
+      height.hashCode ^
+      hasIcc.hashCode ^
+      metadata.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PhotoInfoDto &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          width == other.width &&
+          height == other.height &&
+          hasIcc == other.hasIcc &&
+          metadata == other.metadata;
+}
+
+/// Extracted EXIF metadata summary for display and template previews.
+class PhotoMetadataDto {
+  final String? make;
+  final String? model;
+  final String? lens;
+  final String? focalLength;
+  final String? focalLength35Mm;
+  final String? aperture;
+  final String? shutterSpeed;
+  final String? iso;
+  final String? date;
+  final String? datetime;
+  final int orientation;
+  final bool hasExif;
+
+  const PhotoMetadataDto({
+    this.make,
+    this.model,
+    this.lens,
+    this.focalLength,
+    this.focalLength35Mm,
+    this.aperture,
+    this.shutterSpeed,
+    this.iso,
+    this.date,
+    this.datetime,
+    required this.orientation,
+    required this.hasExif,
+  });
+
+  @override
+  int get hashCode =>
+      make.hashCode ^
+      model.hashCode ^
+      lens.hashCode ^
+      focalLength.hashCode ^
+      focalLength35Mm.hashCode ^
+      aperture.hashCode ^
+      shutterSpeed.hashCode ^
+      iso.hashCode ^
+      date.hashCode ^
+      datetime.hashCode ^
+      orientation.hashCode ^
+      hasExif.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PhotoMetadataDto &&
+          runtimeType == other.runtimeType &&
+          make == other.make &&
+          model == other.model &&
+          lens == other.lens &&
+          focalLength == other.focalLength &&
+          focalLength35Mm == other.focalLength35Mm &&
+          aperture == other.aperture &&
+          shutterSpeed == other.shutterSpeed &&
+          iso == other.iso &&
+          date == other.date &&
+          datetime == other.datetime &&
+          orientation == other.orientation &&
+          hasExif == other.hasExif;
+}
+
 /// Summary of a built-in style or output profile preset.
 class PresetSummary {
   final String id;
@@ -198,4 +492,92 @@ class PresetSummary {
           id == other.id &&
           name == other.name &&
           description == other.description;
+}
+
+/// Rendered element bounding box on the preview thumbnail canvas.
+class PreviewElementBoxDto {
+  final int index;
+  final String? id;
+  final String kind;
+  final String zone;
+  final LayoutRectDto rect;
+  final LayoutRectDto zoneRect;
+
+  const PreviewElementBoxDto({
+    required this.index,
+    this.id,
+    required this.kind,
+    required this.zone,
+    required this.rect,
+    required this.zoneRect,
+  });
+
+  @override
+  int get hashCode =>
+      index.hashCode ^
+      id.hashCode ^
+      kind.hashCode ^
+      zone.hashCode ^
+      rect.hashCode ^
+      zoneRect.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PreviewElementBoxDto &&
+          runtimeType == other.runtimeType &&
+          index == other.index &&
+          id == other.id &&
+          kind == other.kind &&
+          zone == other.zone &&
+          rect == other.rect &&
+          zoneRect == other.zoneRect;
+}
+
+/// Same-kernel preview PNG, solved geometries, element boxes, and diagnostics.
+class PreviewResultDto {
+  final Uint8List pngBytes;
+  final int previewWidth;
+  final int previewHeight;
+  final LayoutInspectionDto fullLayout;
+  final LayoutInspectionDto previewLayout;
+  final List<PreviewElementBoxDto> elementBoxes;
+  final PhotoMetadataDto metadata;
+  final List<LayoutWarningDto> warnings;
+
+  const PreviewResultDto({
+    required this.pngBytes,
+    required this.previewWidth,
+    required this.previewHeight,
+    required this.fullLayout,
+    required this.previewLayout,
+    required this.elementBoxes,
+    required this.metadata,
+    required this.warnings,
+  });
+
+  @override
+  int get hashCode =>
+      pngBytes.hashCode ^
+      previewWidth.hashCode ^
+      previewHeight.hashCode ^
+      fullLayout.hashCode ^
+      previewLayout.hashCode ^
+      elementBoxes.hashCode ^
+      metadata.hashCode ^
+      warnings.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PreviewResultDto &&
+          runtimeType == other.runtimeType &&
+          pngBytes == other.pngBytes &&
+          previewWidth == other.previewWidth &&
+          previewHeight == other.previewHeight &&
+          fullLayout == other.fullLayout &&
+          previewLayout == other.previewLayout &&
+          elementBoxes == other.elementBoxes &&
+          metadata == other.metadata &&
+          warnings == other.warnings;
 }

@@ -4,6 +4,10 @@
 
 当前状态更新于 2026-06-08。下次继续开发时，优先从第 11 项交互预览原型开始。
 
+> 2026-12-27 讨论草案（尚未转为正式 spec 或替换当前里程碑）：
+> - [需求重塑、技术栈重构与分段推进讨论](docs/discussions/requirement-2026-12-27-redesign-and-phases.md)
+> - [品牌与命名设计讨论](docs/discussions/design-2026-12-27-brand-identity.md)
+
 ## [x] 1. 配置校验
 
 目标：在处理图片前检查 `config.toml` 是否合法，并给出清楚的错误信息。

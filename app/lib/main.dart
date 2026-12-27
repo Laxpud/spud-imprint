@@ -62,9 +62,17 @@ class WorkbenchPage extends StatefulWidget {
   State<WorkbenchPage> createState() => _WorkbenchPageState();
 }
 
+const _previewResolutionOptions = <(int, String, String)>[
+  (1000, '流畅（1000 px）', '响应最快，适合快速粗调'),
+  (1600, '高清（1600 px）', '兼顾渲染速度与细节清晰度'),
+  (2000, '超清（2000 px，推荐）', '明信片打印近 1:1 清晰预览'),
+  (4000, '原图级（4000 px）', '适合全屏放大检视细节，渲染略慢'),
+];
+
 class _WorkbenchPageState extends State<WorkbenchPage> {
-  static const int _previewMaxEdgePx = 1000;
   static const int _maxHistoryLength = 80;
+
+  int _previewMaxEdgePx = 2000;
 
   late final List<PresetSummary> _styles;
   late final List<PresetSummary> _profiles;
@@ -612,6 +620,74 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     widget.bridge.cancelBatchExport(jobId);
   }
 
+  Future<void> _openSettingsDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final colorScheme = Theme.of(context).colorScheme;
+            final textTheme = Theme.of(context).textTheme;
+            return AlertDialog(
+              title: const Text('设置'),
+              content: SizedBox(
+                width: 400,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('预览分辨率', style: textTheme.titleSmall),
+                    const SizedBox(height: 4),
+                    Text(
+                      '仅影响工作台预览清晰度，不影响最终导出画质',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    for (final option in _previewResolutionOptions)
+                      ListTile(
+                        dense: true,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        leading: Icon(
+                          _previewMaxEdgePx == option.$1
+                              ? Icons.radio_button_checked
+                              : Icons.radio_button_unchecked,
+                          color: _previewMaxEdgePx == option.$1
+                              ? colorScheme.primary
+                              : colorScheme.onSurfaceVariant,
+                        ),
+                        title: Text(option.$2),
+                        subtitle: Text(option.$3),
+                        onTap: () {
+                          if (_previewMaxEdgePx == option.$1) return;
+                          setDialogState(() {
+                            _previewMaxEdgePx = option.$1;
+                          });
+                          setState(() {
+                            _previewMaxEdgePx = option.$1;
+                          });
+                          _scheduleRender(immediate: true);
+                        },
+                      ),
+                  ],
+                ),
+              ),
+              actions: [
+                FilledButton.tonal(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('完成'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -642,6 +718,11 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                 tooltip: '重做 (Ctrl+Y)',
                 onPressed: _redoStack.isEmpty ? null : _redo,
                 icon: const Icon(Icons.redo),
+              ),
+              IconButton(
+                tooltip: '设置',
+                onPressed: _openSettingsDialog,
+                icon: const Icon(Icons.settings_outlined),
               ),
               const SizedBox(width: 8),
               Padding(

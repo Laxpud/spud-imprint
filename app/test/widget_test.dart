@@ -95,6 +95,7 @@ class _FakeBridge implements ColophonBridge {
   String? savedStyleJson;
   String? singleExportOutput;
   String? cancelledJobId;
+  int? lastPreviewMaxEdgePx;
   late StreamController<BatchProgressDto> batchController;
 
   @override
@@ -212,6 +213,7 @@ class _FakeBridge implements ColophonBridge {
     required Map<String, String> customVars,
     required List<String> logoSearchDirs,
   }) async {
+    lastPreviewMaxEdgePx = maxEdgePx;
     final layout = await inspectLayout(
       sourceWidth: 1800,
       sourceHeight: 1200,
@@ -322,6 +324,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('sample.jpg'), findsOneWidget);
       expect(find.textContaining('SONY A7M4'), findsOneWidget);
+      expect(bridge.lastPreviewMaxEdgePx, 2000);
+
+      // Open Settings dialog and change preview resolution.
+      await tester.tap(find.byIcon(Icons.settings_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text('预览分辨率'), findsOneWidget);
+      await tester.tap(find.text('流畅（1000 px）'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+      expect(bridge.lastPreviewMaxEdgePx, 1000);
+
+      // Open and close fullscreen preview viewer.
+      await tester.tap(find.byIcon(Icons.fullscreen));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('退出全屏'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('退出全屏'), findsNothing);
 
       await tester.tap(find.text('导出当前照片'));
       await tester.pumpAndSettle();

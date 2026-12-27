@@ -63,6 +63,9 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
               layout: activeLayout,
               metadata: widget.preview?.metadata,
               loading: widget.loading,
+              onOpenFullscreen: widget.preview == null
+                  ? null
+                  : () => _openFullscreen(context, widget.preview!),
             ),
             if (warningNotices.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -231,6 +234,7 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
                       width: drawW,
                       height: drawH,
                       fit: BoxFit.fill,
+                      filterQuality: FilterQuality.medium,
                       gaplessPlayback: true,
                     ),
                   ),
@@ -323,23 +327,180 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
               );
             }
           },
-          child: Container(
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: isSelected
-                    ? colorScheme.primary
-                    : colorScheme.primary.withValues(alpha: 0.25),
-                width: isSelected ? 1.8 : 1.0,
-              ),
+          child: CustomPaint(
+            painter: _DashedRectPainter(
               color: isSelected
-                  ? colorScheme.primary.withValues(
-                      alpha: isDragging ? 0.16 : 0.06,
-                    )
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(3),
+                  ? colorScheme.primary
+                  : colorScheme.primary.withValues(alpha: 0.40),
+              strokeWidth: isSelected ? 1.5 : 1.0,
+              dashLength: 5.0,
+              gapLength: 3.5,
+              borderRadius: 3.0,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? colorScheme.primary.withValues(
+                        alpha: isDragging ? 0.14 : 0.05,
+                      )
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(3),
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Future<void> _openFullscreen(
+    BuildContext context,
+    PreviewResultDto preview,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      useSafeArea: false,
+      builder: (_) => _FullscreenPreviewDialog(preview: preview),
+    );
+  }
+}
+
+class _DashedRectPainter extends CustomPainter {
+  const _DashedRectPainter({
+    required this.color,
+    required this.strokeWidth,
+    required this.dashLength,
+    required this.gapLength,
+    required this.borderRadius,
+  });
+
+  final Color color;
+  final double strokeWidth;
+  final double dashLength;
+  final double gapLength;
+  final double borderRadius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final inset = strokeWidth / 2;
+    final rect = Rect.fromLTWH(
+      inset,
+      inset,
+      math.max(0.0, size.width - strokeWidth),
+      math.max(0.0, size.height - strokeWidth),
+    );
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(borderRadius));
+    final path = Path()..addRRect(rrect);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+
+    for (final metric in path.computeMetrics()) {
+      double distance = 0.0;
+      while (distance < metric.length) {
+        final next = math.min(distance + dashLength, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance += dashLength + gapLength;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRectPainter oldDelegate) {
+    return oldDelegate.color != color ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.dashLength != dashLength ||
+        oldDelegate.gapLength != gapLength ||
+        oldDelegate.borderRadius != borderRadius;
+  }
+}
+
+class _FullscreenPreviewDialog extends StatefulWidget {
+  const _FullscreenPreviewDialog({required this.preview});
+
+  final PreviewResultDto preview;
+
+  @override
+  State<_FullscreenPreviewDialog> createState() =>
+      _FullscreenPreviewDialogState();
+}
+
+class _FullscreenPreviewDialogState extends State<_FullscreenPreviewDialog> {
+  final TransformationController _transformController =
+      TransformationController();
+
+  @override
+  void dispose() {
+    _transformController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = widget.preview;
+    final layout = preview.fullLayout;
+
+    return Dialog.fullscreen(
+      backgroundColor: Colors.black.withValues(alpha: 0.92),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: InteractiveViewer(
+              transformationController: _transformController,
+              minScale: 0.5,
+              maxScale: 6.0,
+              boundaryMargin: const EdgeInsets.all(120),
+              child: Center(
+                child: Image.memory(
+                  preview.pngBytes,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.medium,
+                  gaplessPlayback: true,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            top: 16,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '输出 ${layout.canvasWidth} × ${layout.canvasHeight} px'
+                      '  ·  预览 ${preview.previewWidth} × ${preview.previewHeight} px'
+                      '  ·  滚轮缩放 / 拖拽平移',
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '重置缩放',
+                    color: Colors.white,
+                    onPressed: () =>
+                        _transformController.value = Matrix4.identity(),
+                    icon: const Icon(Icons.fit_screen_outlined),
+                  ),
+                  IconButton(
+                    tooltip: '退出全屏',
+                    color: Colors.white,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -350,11 +511,13 @@ class _MetricsHeader extends StatelessWidget {
     required this.layout,
     required this.metadata,
     required this.loading,
+    required this.onOpenFullscreen,
   });
 
   final LayoutInspectionDto? layout;
   final PhotoMetadataDto? metadata;
   final bool loading;
+  final VoidCallback? onOpenFullscreen;
 
   @override
   Widget build(BuildContext context) {
@@ -385,41 +548,55 @@ class _MetricsHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            _ChipBadge(
-              label: '输出',
-              value: '${layout!.canvasWidth} × ${layout!.canvasHeight} px',
-            ),
-            _ChipBadge(
-              label: '照片',
-              value:
-                  '${layout!.photoRect.width} × ${layout!.photoRect.height} px',
-            ),
-            if (layout!.targetDpi != null)
-              _ChipBadge(
-                label: '目标 DPI',
-                value: layout!.targetDpi!.toStringAsFixed(0),
+            Expanded(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _ChipBadge(
+                    label: '输出',
+                    value: '${layout!.canvasWidth} × ${layout!.canvasHeight} px',
+                  ),
+                  _ChipBadge(
+                    label: '照片',
+                    value:
+                        '${layout!.photoRect.width} × ${layout!.photoRect.height} px',
+                  ),
+                  if (layout!.targetDpi != null)
+                    _ChipBadge(
+                      label: '目标 DPI',
+                      value: layout!.targetDpi!.toStringAsFixed(0),
+                    ),
+                  if (effDpi != null)
+                    _ChipBadge(
+                      label: '有效 DPI',
+                      value: effDpi.toStringAsFixed(1),
+                      background: hasLowDpiWarning
+                          ? colorScheme.errorContainer
+                          : colorScheme.primaryContainer,
+                      foreground: hasLowDpiWarning
+                          ? colorScheme.onErrorContainer
+                          : colorScheme.onPrimaryContainer,
+                    ),
+                  if (loading)
+                    const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                ],
               ),
-            if (effDpi != null)
-              _ChipBadge(
-                label: '有效 DPI',
-                value: effDpi.toStringAsFixed(1),
-                background: hasLowDpiWarning
-                    ? colorScheme.errorContainer
-                    : colorScheme.primaryContainer,
-                foreground: hasLowDpiWarning
-                    ? colorScheme.onErrorContainer
-                    : colorScheme.onPrimaryContainer,
-              ),
-            if (loading)
-              const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            if (onOpenFullscreen != null)
+              IconButton(
+                tooltip: '全屏查看',
+                visualDensity: VisualDensity.compact,
+                onPressed: onOpenFullscreen,
+                icon: const Icon(Icons.fullscreen),
               ),
           ],
         ),

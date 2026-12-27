@@ -1,7 +1,8 @@
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use cosmic_text::{
     Align, Attrs, Buffer, Color as CosmicColor, Family, FontSystem, Metrics, Shaping, SwashCache,
@@ -120,11 +121,28 @@ pub fn interpolate_template(
     }
 }
 
+struct CachedFontSystem {
+    font_system: FontSystem,
+    loaded_files: HashMap<PathBuf, Option<String>>,
+}
+
+fn cached_font_system() -> &'static Mutex<CachedFontSystem> {
+    static FONT_CACHE: OnceLock<Mutex<CachedFontSystem>> = OnceLock::new();
+    FONT_CACHE.get_or_init(|| {
+        Mutex::new(CachedFontSystem {
+            font_system: FontSystem::new(),
+            loaded_files: HashMap::new(),
+        })
+    })
+}
+
 /// Enumerate unique, sorted font family names available on the current system.
 pub fn list_system_font_families() -> Vec<String> {
-    let font_system = FontSystem::new();
+    let guard = cached_font_system()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let mut families = BTreeSet::new();
-    for face in font_system.db().faces() {
+    for face in guard.font_system.db().faces() {
         for (name, _) in &face.families {
             let trimmed = name.trim();
             if !trimmed.is_empty() {
@@ -172,13 +190,18 @@ pub fn render_elements_rgba_with_bounds(
     let dpi = layout.target_dpi;
     let mut warnings = Vec::new();
     let mut boxes = Vec::new();
-    let mut font_system: Option<FontSystem> = None;
+    let mut font_guard: Option<std::sync::MutexGuard<'_, CachedFontSystem>> = None;
     let mut swash_cache = SwashCache::new();
 
     for (index, element) in style.elements.iter().enumerate() {
         match element {
             ElementConfig::Text(el) => {
-                let fs = font_system.get_or_insert_with(FontSystem::new);
+                let guard = font_guard.get_or_insert_with(|| {
+                    cached_font_system()
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                });
+                let cache = &mut **guard;
                 let (w, rect) = render_text_element(
                     canvas,
                     el,
@@ -187,7 +210,8 @@ pub fn render_elements_rgba_with_bounds(
                     custom_vars,
                     short_edge,
                     dpi,
-                    fs,
+                    &mut cache.font_system,
+                    &mut cache.loaded_files,
                     &mut swash_cache,
                 )?;
                 warnings.extend(w);
@@ -251,6 +275,7 @@ fn render_text_element(
     short_edge: f64,
     dpi: Option<f64>,
     font_system: &mut FontSystem,
+    loaded_files: &mut HashMap<PathBuf, Option<String>>,
     swash_cache: &mut SwashCache,
 ) -> Result<(Vec<LayoutWarning>, Option<Rect>), ElementsError> {
     let mut warnings = Vec::new();
@@ -282,7 +307,7 @@ fn render_text_element(
     let letter_spacing_px = length_to_px(&el.letter_spacing, short_edge, dpi) as f32;
     let color = parse_color(&el.color)?;
 
-    let loaded_family_name = resolve_font_family(font_system, &el.font_family)?;
+    let loaded_family_name = resolve_font_family(font_system, loaded_files, &el.font_family)?;
     let lower_family = el.font_family.to_ascii_lowercase();
     let family = match loaded_family_name.as_deref() {
         Some(name) => Family::Name(name),
@@ -556,18 +581,23 @@ fn render_divider_element(
 
 fn resolve_font_family(
     font_system: &mut FontSystem,
+    loaded_files: &mut HashMap<PathBuf, Option<String>>,
     font_family: &str,
 ) -> Result<Option<String>, ElementsError> {
     let Some(path) = locate_font_file(font_family) else {
         return Ok(None);
     };
+    let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    if let Some(cached) = loaded_files.get(&canonical) {
+        return Ok(cached.clone());
+    }
 
     let before_count = font_system.db().faces().count();
     font_system
         .db_mut()
-        .load_font_file(&path)
+        .load_font_file(&canonical)
         .map_err(|e| ElementsError::FontLoad {
-            path: path.display().to_string(),
+            path: canonical.display().to_string(),
             message: e.to_string(),
         })?;
     let name = font_system
@@ -578,6 +608,7 @@ fn resolve_font_family(
         .or_else(|| font_system.db().faces().last())
         .and_then(|face| face.families.first())
         .map(|(name, _)| name.clone());
+    loaded_files.insert(canonical, name.clone());
     Ok(name)
 }
 

@@ -34,6 +34,13 @@ class ColophonApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
+        fontFamily: 'Microsoft YaHei UI',
+        fontFamilyFallback: const [
+          'Microsoft YaHei',
+          'Segoe UI',
+          'PingFang SC',
+          'Noto Sans SC',
+        ],
         colorScheme: .fromSeed(seedColor: const Color(0xFF2B5B84)),
       ),
       home: WorkbenchPage(bridge: bridge, filePicker: filePicker),

@@ -648,7 +648,13 @@ class _InspectorPanelState extends State<InspectorPanel> {
       case 'poster_caption':
         return '底部文字';
     }
-    if (id != null && id.isNotEmpty) return id;
+    if (id != null && id.isNotEmpty) {
+      final textMatch = RegExp(r'^text_(\d+)$').firstMatch(id);
+      if (textMatch != null) return '自定义文字 ${textMatch.group(1)}';
+      final logoMatch = RegExp(r'^logo_(\d+)$').firstMatch(id);
+      if (logoMatch != null) return '自定义 Logo ${logoMatch.group(1)}';
+      return id;
+    }
     final kind = el['kind'] as String?;
     final kindLabel = switch (kind) {
       'text' => '文字',
@@ -889,6 +895,55 @@ class _InspectorPanelState extends State<InspectorPanel> {
     );
   }
 
+  void _insertPlaceholderAtCursor(
+    int index,
+    String token,
+    StyleEditorState st,
+  ) {
+    final text = _templateController.text;
+    final selection = _templateController.selection;
+    final String next;
+    final int nextCursor;
+    if (selection.isValid && selection.start >= 0 && selection.end <= text.length) {
+      next = text.replaceRange(selection.start, selection.end, token);
+      nextCursor = selection.start + token.length;
+    } else if (text.isEmpty) {
+      next = token;
+      nextCursor = next.length;
+    } else {
+      next = '$text $token';
+      nextCursor = next.length;
+    }
+    _templateController.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: nextCursor),
+    );
+    widget.onStyleChanged(st.updateTextElement(index, template: next));
+  }
+
+  Future<void> _openFontPickerDialog(
+    BuildContext context,
+    int index,
+    String currentFont,
+    List<String> uniqueFonts,
+    StyleEditorState st,
+  ) async {
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => _FontPickerDialog(
+        fonts: uniqueFonts,
+        currentFont: currentFont,
+        onPickLocalFile: () => Navigator.of(context).pop('__PICK_LOCAL_FONT__'),
+      ),
+    );
+    if (!mounted || result == null) return;
+    if (result == '__PICK_LOCAL_FONT__') {
+      widget.onPickFontForText(index);
+      return;
+    }
+    widget.onStyleChanged(st.updateTextElement(index, fontFamily: result));
+  }
+
   Widget _buildTextElementControls(
     BuildContext context,
     int index,
@@ -896,6 +951,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
     StyleEditorState st,
     StyleEditorState baseline,
   ) {
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
     final currentFont = (el['font_family'] as String?) ?? 'sans-serif';
     final fontOptions = <String>[
       for (final pair in _genericFonts) pair.$1,
@@ -922,7 +979,14 @@ class _InspectorPanelState extends State<InspectorPanel> {
             st.updateTextElement(index, template: v),
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
+        Text(
+          '快捷插入参数（点击插入到光标处）',
+          style: textTheme.labelSmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 4),
         Wrap(
           spacing: 4,
           runSpacing: 4,
@@ -931,15 +995,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ActionChip(
                 visualDensity: VisualDensity.compact,
                 label: Text(item.$2, style: const TextStyle(fontSize: 11)),
-                onPressed: () {
-                  final next = _templateController.text.isEmpty
-                      ? item.$1
-                      : '${_templateController.text} ${item.$1}';
-                  _templateController.text = next;
-                  widget.onStyleChanged(
-                    st.updateTextElement(index, template: next),
-                  );
-                },
+                onPressed: () => _insertPlaceholderAtCursor(index, item.$1, st),
               ),
           ],
         ),
@@ -947,32 +1003,28 @@ class _InspectorPanelState extends State<InspectorPanel> {
         Row(
           children: [
             Expanded(
-              child: DropdownButtonFormField<String>(
-                key: ValueKey('font-$index-$currentFont'),
-                isExpanded: true,
-                initialValue: currentFont,
-                decoration: const InputDecoration(
-                  labelText: '字体',
-                  isDense: true,
-                  border: OutlineInputBorder(),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(4),
+                onTap: () => _openFontPickerDialog(
+                  context,
+                  index,
+                  currentFont,
+                  uniqueFonts,
+                  st,
                 ),
-                items: [
-                  for (final f in uniqueFonts)
-                    DropdownMenuItem(
-                      value: f,
-                      child: Text(
-                        _fontDisplayName(f),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (v) {
-                  if (v != null) {
-                    widget.onStyleChanged(
-                      st.updateTextElement(index, fontFamily: v),
-                    );
-                  }
-                },
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: '字体',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                    suffixIcon: Icon(Icons.search, size: 18),
+                  ),
+                  child: Text(
+                    _fontDisplayName(currentFont),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -1293,6 +1345,141 @@ class _ColorSwatches extends StatelessWidget {
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+class _FontPickerDialog extends StatefulWidget {
+  const _FontPickerDialog({
+    required this.fonts,
+    required this.currentFont,
+    required this.onPickLocalFile,
+  });
+
+  final List<String> fonts;
+  final String currentFont;
+  final VoidCallback onPickLocalFile;
+
+  @override
+  State<_FontPickerDialog> createState() => _FontPickerDialogState();
+}
+
+class _FontPickerDialogState extends State<_FontPickerDialog> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _isGenericOrPath(String font) {
+    if (font.contains('/') || font.contains('\\')) return true;
+    return _genericFonts.any((pair) => pair.$1 == font);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final normalized = _query.trim().toLowerCase();
+    final filtered = widget.fonts.where((font) {
+      if (normalized.isEmpty) return true;
+      final label = _fontDisplayName(font).toLowerCase();
+      return label.contains(normalized) || font.toLowerCase().contains(normalized);
+    }).toList();
+
+    return AlertDialog(
+      title: const Text('选择字体'),
+      content: SizedBox(
+        width: 440,
+        height: 460,
+        child: Column(
+          children: [
+            TextField(
+              controller: _searchController,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: '搜索字体名称...',
+                isDense: true,
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: '清空',
+                        icon: const Icon(Icons.clear, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                      ),
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (v) => setState(() => _query = v),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: filtered.isEmpty
+                  ? Center(
+                      child: Text(
+                        '未找到匹配的字体',
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: filtered.length,
+                      itemBuilder: (context, i) {
+                        final font = filtered[i];
+                        final selected = font == widget.currentFont;
+                        final display = _fontDisplayName(font);
+                        return ListTile(
+                          dense: true,
+                          selected: selected,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          leading: selected
+                              ? Icon(
+                                  Icons.check,
+                                  size: 18,
+                                  color: colorScheme.primary,
+                                )
+                              : const SizedBox(width: 18),
+                          title: Text(
+                            display,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: Text(
+                            'Aa 摄影',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontFamily: _isGenericOrPath(font) ? null : font,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          onTap: () => Navigator.of(context).pop(font),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton.icon(
+          onPressed: widget.onPickLocalFile,
+          icon: const Icon(Icons.font_download_outlined, size: 16),
+          label: const Text('选择本地字体文件...'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
       ],
     );
   }

@@ -385,14 +385,26 @@ void main() {
       );
       expect(find.text('未保存修改'), findsOneWidget);
 
-      // Switch to 文案与 Logo tab, verify font selector & Chinese element name.
+      // Switch to 文案与 Logo tab, verify placeholder hint, searchable font picker & Chinese element name.
       await tester.tap(find.text('文案与 Logo'));
       await tester.pumpAndSettle();
       expect(find.text('相机信息'), findsOneWidget);
       await tester.tap(find.text('相机信息'));
       await tester.pumpAndSettle();
+      expect(find.text('快捷插入参数（点击插入到光标处）'), findsOneWidget);
       expect(find.text('字体'), findsOneWidget);
       expect(find.text('默认无衬线'), findsOneWidget);
+
+      await tester.tap(find.text('默认无衬线'));
+      await tester.pumpAndSettle();
+      expect(find.text('选择字体'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, 'YaHei');
+      await tester.pumpAndSettle();
+      expect(find.text('Microsoft YaHei'), findsOneWidget);
+      expect(find.text('Segoe UI'), findsNothing);
+      await tester.tap(find.text('Microsoft YaHei'));
+      await tester.pumpAndSettle();
+      expect(find.text('Microsoft YaHei'), findsOneWidget);
 
       await tester.tap(find.byTooltip('选择本地字体文件（TTF / OTF）'));
       await tester.pumpAndSettle();

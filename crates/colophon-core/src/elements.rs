@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -117,6 +117,21 @@ pub fn interpolate_template(
         text: out_lines.join("\n"),
         missing_fields,
     }
+}
+
+/// Enumerate unique, sorted font family names available on the current system.
+pub fn list_system_font_families() -> Vec<String> {
+    let font_system = FontSystem::new();
+    let mut families = BTreeSet::new();
+    for face in font_system.db().faces() {
+        for (name, _) in &face.families {
+            let trimmed = name.trim();
+            if !trimmed.is_empty() {
+                families.insert(trimmed.to_string());
+            }
+        }
+    }
+    families.into_iter().collect()
 }
 
 /// Render all configured `[[elements]]` (text, SVG logo, divider) directly onto the canvas.

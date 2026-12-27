@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../bridge/colophon_bridge.dart';
+import '../utils/warning_formatter.dart';
 
 /// Center preview pane displaying the Rust-rendered thumbnail, DPI/warning bar, and drag overlay.
 class PreviewCanvas extends StatefulWidget {
@@ -41,7 +42,15 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final activeLayout = widget.preview?.fullLayout ?? widget.fallbackLayout;
-    final warnings = widget.preview?.warnings ?? activeLayout?.warnings ?? const [];
+    final rawWarnings =
+        widget.preview?.warnings ?? activeLayout?.warnings ?? const [];
+    final notices = formatUserNotices(rawWarnings);
+    final warningNotices = notices
+        .where((n) => n.severity == NoticeSeverity.warning)
+        .toList();
+    final infoNotices = notices
+        .where((n) => n.severity == NoticeSeverity.info)
+        .toList();
 
     return Card(
       margin: EdgeInsets.zero,
@@ -55,46 +64,70 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
               metadata: widget.preview?.metadata,
               loading: widget.loading,
             ),
-            if (warnings.isNotEmpty) ...[
+            if (warningNotices.isNotEmpty) ...[
               const SizedBox(height: 10),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 92),
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+              for (final notice in warningNotices)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
                     children: [
-                      for (final warning in warnings)
-                        Container(
-                          margin: const EdgeInsets.only(bottom: 6),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colorScheme.errorContainer,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.warning_amber_rounded,
-                                size: 16,
-                                color: colorScheme.onErrorContainer,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  '${warning.code}: ${warning.message}',
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: colorScheme.onErrorContainer,
-                                  ),
-                                ),
-                              ),
-                            ],
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 16,
+                        color: colorScheme.onErrorContainer,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          notice.message,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onErrorContainer,
                           ),
                         ),
+                      ),
                     ],
                   ),
+                ),
+            ],
+            if (infoNotices.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.75,
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        infoNotices.map((n) => n.message).join(' · '),
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -125,7 +158,7 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            '预览渲染失败：${widget.error}',
+            '预览暂时无法生成：${widget.error}',
             style: textTheme.bodyMedium?.copyWith(color: colorScheme.error),
             textAlign: TextAlign.center,
           ),
@@ -147,7 +180,7 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
             const SizedBox(height: 12),
             Text(
               widget.selectedPhotoPath == null
-                  ? '请先在左侧添加并选择一张照片查看同内核实时预览'
+                  ? '请先在左侧添加并选择一张照片查看实时预览'
                   : '正在生成预览缩略图...',
               style: textTheme.bodyMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant,
@@ -162,7 +195,8 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
       builder: (context, constraints) {
         final availW = math.max(constraints.maxWidth - 32, 1.0);
         final availH = math.max(constraints.maxHeight - 32, 1.0);
-        final imgRatio = preview.previewWidth / math.max(preview.previewHeight, 1);
+        final imgRatio =
+            preview.previewWidth / math.max(preview.previewHeight, 1);
 
         double drawW = availW;
         double drawH = drawW / imgRatio;
@@ -298,7 +332,9 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
                 width: isSelected ? 1.8 : 1.0,
               ),
               color: isSelected
-                  ? colorScheme.primary.withValues(alpha: isDragging ? 0.16 : 0.06)
+                  ? colorScheme.primary.withValues(
+                      alpha: isDragging ? 0.16 : 0.06,
+                    )
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(3),
             ),
@@ -360,7 +396,8 @@ class _MetricsHeader extends StatelessWidget {
             ),
             _ChipBadge(
               label: '照片',
-              value: '${layout!.photoRect.width} × ${layout!.photoRect.height} px',
+              value:
+                  '${layout!.photoRect.width} × ${layout!.photoRect.height} px',
             ),
             if (layout!.targetDpi != null)
               _ChipBadge(

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -542930241;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -679232850;
 
 // Section: executor
 
@@ -74,6 +74,54 @@ fn wire__crate__api__core__cancel_batch_export_impl(
                 let output_ok = Ok::<_, ()>(crate::api::core::cancel_batch_export(api_job_id))?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__core__export_single_photo_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "export_single_photo",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_image_path = <String>::sse_decode(&mut deserializer);
+            let api_output_path = <String>::sse_decode(&mut deserializer);
+            let api_style_id_or_json = <String>::sse_decode(&mut deserializer);
+            let api_profile_id_or_json = <String>::sse_decode(&mut deserializer);
+            let api_overwrite = <bool>::sse_decode(&mut deserializer);
+            let api_custom_vars =
+                <std::collections::HashMap<String, String>>::sse_decode(&mut deserializer);
+            let api_logo_search_dirs = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::core::export_single_photo(
+                        api_image_path,
+                        api_output_path,
+                        api_style_id_or_json,
+                        api_profile_id_or_json,
+                        api_overwrite,
+                        api_custom_vars,
+                        api_logo_search_dirs,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -357,6 +405,35 @@ fn wire__crate__api__core__list_style_presets_impl(
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let output_ok = Ok::<_, ()>(crate::api::core::list_style_presets())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__core__list_system_fonts_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "list_system_fonts",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::core::list_system_fonts())?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -1007,12 +1084,13 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        6 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__core__inspect_layout_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__core__list_input_images_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__core__read_photo_info_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__core__render_preview_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__core__start_batch_export_impl(port, ptr, rust_vec_len, data_len),
+        2 => wire__crate__api__core__export_single_photo_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__core__inspect_layout_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__core__list_input_images_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__core__read_photo_info_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__core__render_preview_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__core__start_batch_export_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1026,14 +1104,15 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         1 => wire__crate__api__core__cancel_batch_export_impl(ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__core__export_style_toml_impl(ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__core__get_core_info_impl(ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__core__get_profile_preset_json_impl(ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__core__get_style_preset_json_impl(ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__core__list_profile_presets_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__core__list_style_presets_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__core__load_style_config_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__core__save_style_config_impl(ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__core__export_style_toml_impl(ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__core__get_core_info_impl(ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__core__get_profile_preset_json_impl(ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__core__get_style_preset_json_impl(ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__core__list_profile_presets_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__core__list_style_presets_impl(ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__core__list_system_fonts_impl(ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__core__load_style_config_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__core__save_style_config_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

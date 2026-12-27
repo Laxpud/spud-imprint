@@ -7,11 +7,11 @@ use std::time::SystemTime;
 
 use colophon_core::{
     builtin_profile, builtin_style, collect_input_images, list_builtin_profiles,
-    list_builtin_styles, load_document_from_path, load_photo, render_preview_from_loaded,
-    run_batch_cancellable, solve_layout, to_json_string, to_toml_string, validate_document,
-    validate_style, ConfigDocument, LayoutZone, LoadedPhoto, PhotoMetadata, ProfileBody, Rect,
-    RenderOptions, ResolvedLayout, StyleBody, StyleDocument, WarningCode, SCHEMA_VERSION,
-    SUPPORTED_EXTENSIONS,
+    list_builtin_styles, list_system_font_families, load_document_from_path, load_photo,
+    render_preview_from_loaded, render_single_with_options, run_batch_cancellable, solve_layout,
+    to_json_string, to_toml_string, validate_document, validate_style, ConfigDocument, LayoutZone,
+    LoadedPhoto, PhotoMetadata, ProfileBody, Rect, RenderOptions, ResolvedLayout, StyleBody,
+    StyleDocument, WarningCode, SCHEMA_VERSION, SUPPORTED_EXTENSIONS,
 };
 
 use crate::frb_generated::StreamSink;
@@ -228,6 +228,13 @@ pub fn list_profile_presets() -> Vec<PresetSummary> {
         .collect()
 }
 
+/// List deduplicated, sorted font family names installed on the current system.
+#[flutter_rust_bridge::frb(sync)]
+pub fn list_system_fonts() -> Vec<String> {
+    static FONTS: OnceLock<Vec<String>> = OnceLock::new();
+    FONTS.get_or_init(list_system_font_families).clone()
+}
+
 /// Serialize a built-in style preset as pretty-printed JSON.
 #[flutter_rust_bridge::frb(sync)]
 pub fn get_style_preset_json(id: String) -> Result<String, String> {
@@ -381,6 +388,46 @@ pub fn load_style_config(path: String) -> Result<String, String> {
         ConfigDocument::Profile(_) => Err("selected config file is a 'profile', expected 'style'".into()),
         ConfigDocument::Job(_) => Err("selected config file is a 'job', expected 'style'".into()),
     }
+}
+
+/// Export a single image using the active style and output profile.
+pub fn export_single_photo(
+    image_path: String,
+    output_path: String,
+    style_id_or_json: String,
+    profile_id_or_json: String,
+    overwrite: bool,
+    custom_vars: HashMap<String, String>,
+    logo_search_dirs: Vec<String>,
+) -> Result<BatchItemSummaryDto, String> {
+    let style = resolve_style_arg(&style_id_or_json)?;
+    let profile = resolve_profile_arg(&profile_id_or_json)?;
+    let options = build_render_options(overwrite, custom_vars, logo_search_dirs);
+    let report = render_single_with_options(
+        Path::new(&image_path),
+        Path::new(&output_path),
+        &style,
+        &profile,
+        &options,
+    )
+    .map_err(|e| e.to_string())?;
+
+    Ok(BatchItemSummaryDto {
+        source: report.source.to_string_lossy().into_owned(),
+        output: report.output.to_string_lossy().into_owned(),
+        profile_id: profile_label(&profile_id_or_json, &profile, 0),
+        ok: true,
+        bytes_written: report.bytes_written as u64,
+        error: None,
+        warnings: report
+            .warnings
+            .into_iter()
+            .map(|w| LayoutWarningDto {
+                code: warning_code_name(&w.code).to_string(),
+                message: w.message,
+            })
+            .collect(),
+    })
 }
 
 /// Execute a cancellable parallel batch export, streaming progress snapshots to Flutter.
@@ -815,5 +862,40 @@ mod tests {
         assert!(cancel_batch_export("active-job".to_string()));
         assert!(flag.load(Ordering::Relaxed));
         cancel_registry().lock().unwrap().remove("active-job");
+    }
+
+    #[test]
+    fn list_system_fonts_returns_sorted_families() {
+        let fonts = list_system_fonts();
+        assert!(!fonts.is_empty());
+        let mut sorted = fonts.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(fonts, sorted);
+    }
+
+    #[test]
+    fn export_single_photo_writes_output_file() {
+        let fixture = fixture_exif_path();
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("colophon_ffi_single_{nanos}"));
+        let out = dir.join("single.jpeg");
+        let summary = export_single_photo(
+            fixture.to_string_lossy().into_owned(),
+            out.to_string_lossy().into_owned(),
+            "minimal-white".to_string(),
+            "social-2048-srgb".to_string(),
+            true,
+            HashMap::new(),
+            Vec::new(),
+        )
+        .unwrap();
+        assert!(summary.ok);
+        assert!(summary.bytes_written > 0);
+        assert!(Path::new(&summary.output).is_file());
+        let _ = fs::remove_dir_all(dir);
     }
 }

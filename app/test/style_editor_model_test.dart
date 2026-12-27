@@ -61,7 +61,12 @@ void main() {
         .withBlurRadius(0.06)
         .withCornerRadius(0.02)
         .withShadowEnabled(true)
-        .updateTextElement(0, template: '{custom.title}', fontWeight: 700)
+        .updateTextElement(
+          0,
+          template: '{custom.title}',
+          fontFamily: 'Microsoft YaHei',
+          fontWeight: 700,
+        )
         .updateLogoElement(1, source: 'C:/logos/sony.svg', tint: '#111111')
         .addTextElement();
 
@@ -72,9 +77,22 @@ void main() {
     expect(updated.shadowEnabled, isTrue);
     expect(updated.elements.length, 3);
     expect(updated.elementAt(0)!['template'], '{custom.title}');
+    expect(updated.elementAt(0)!['font_family'], 'Microsoft YaHei');
     expect(updated.elementAt(0)!['font_weight'], 700);
     expect(updated.elementAt(1)!['source'], 'C:/logos/sony.svg');
     expect(updated.elementAt(1)!['tint'], '#111111');
+
+    final symmetric = updated.withSymmetricPadding(0.08);
+    expect(symmetric.paddingValue('top'), 0.08);
+    expect(symmetric.paddingValue('left'), 0.08);
+    expect(symmetric.paddingValue('right'), 0.08);
+    expect(symmetric.paddingValue('bottom'), 0.2);
+
+    final reset = symmetric.resetFrameAndBackgroundFrom(initial);
+    expect(reset.paddingValue('top'), 0.04);
+    expect(reset.paddingValue('bottom'), 0.14);
+    expect(reset.backgroundKind, 'solid');
+    expect(reset.shadowEnabled, isFalse);
 
     final removed = updated.removeElement(2);
     expect(removed.elements.length, 2);

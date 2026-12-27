@@ -22,6 +22,10 @@ List<PresetSummary> listStylePresets() =>
 List<PresetSummary> listProfilePresets() =>
     RustLib.instance.api.crateApiCoreListProfilePresets();
 
+/// List deduplicated, sorted font family names installed on the current system.
+List<String> listSystemFonts() =>
+    RustLib.instance.api.crateApiCoreListSystemFonts();
+
 /// Serialize a built-in style preset as pretty-printed JSON.
 String getStylePresetJson({required String id}) =>
     RustLib.instance.api.crateApiCoreGetStylePresetJson(id: id);
@@ -85,6 +89,25 @@ void saveStyleConfig({required String path, required String styleJson}) =>
 /// Load and validate a v2 `.toml` or `.json` style config file and return its `StyleBody` JSON.
 String loadStyleConfig({required String path}) =>
     RustLib.instance.api.crateApiCoreLoadStyleConfig(path: path);
+
+/// Export a single image using the active style and output profile.
+Future<BatchItemSummaryDto> exportSinglePhoto({
+  required String imagePath,
+  required String outputPath,
+  required String styleIdOrJson,
+  required String profileIdOrJson,
+  required bool overwrite,
+  required Map<String, String> customVars,
+  required List<String> logoSearchDirs,
+}) => RustLib.instance.api.crateApiCoreExportSinglePhoto(
+  imagePath: imagePath,
+  outputPath: outputPath,
+  styleIdOrJson: styleIdOrJson,
+  profileIdOrJson: profileIdOrJson,
+  overwrite: overwrite,
+  customVars: customVars,
+  logoSearchDirs: logoSearchDirs,
+);
 
 /// Execute a cancellable parallel batch export, streaming progress snapshots to Flutter.
 Stream<BatchProgressDto> startBatchExport({

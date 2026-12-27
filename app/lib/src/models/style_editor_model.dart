@@ -55,6 +55,22 @@ class StyleEditorState {
     return StyleEditorState._(next);
   }
 
+  /// Update top, left, and right padding together while preserving bottom bar height.
+  StyleEditorState withSymmetricPadding(double value) {
+    return withPadding('top', value)
+        .withPadding('left', value)
+        .withPadding('right', value);
+  }
+
+  /// Restore frame padding, background, and photo effects from a preset baseline.
+  StyleEditorState resetFrameAndBackgroundFrom(StyleEditorState baseline) {
+    final next = _deepCopyMap(_data);
+    next['frame'] = _deepCopyMap(_asMap(baseline._data['frame']));
+    next['background'] = _deepCopyMap(_asMap(baseline._data['background']));
+    next['photo'] = _deepCopyMap(_asMap(baseline._data['photo']));
+    return StyleEditorState._(next);
+  }
+
   // --- Background ---
 
   String get backgroundKind {
@@ -216,9 +232,22 @@ class StyleEditorState {
     return StyleEditorState._(next);
   }
 
+  double elementFontSizeValue(int index, {double fallback = 0.022}) {
+    final el = elementAt(index);
+    final fs = el == null ? null : _asMap(el['font_size']);
+    return (fs?['value'] as num?)?.toDouble() ?? fallback;
+  }
+
+  double elementLogoHeightValue(int index, {double fallback = 0.032}) {
+    final el = elementAt(index);
+    final h = el == null ? null : _asMap(el['height']);
+    return (h?['value'] as num?)?.toDouble() ?? fallback;
+  }
+
   StyleEditorState updateTextElement(
     int index, {
     String? template,
+    String? fontFamily,
     double? fontSizeValue,
     int? fontWeight,
     String? color,
@@ -231,6 +260,9 @@ class StyleEditorState {
     if (index < 0 || index >= list.length) return this;
     final el = list[index] as Map<String, dynamic>;
     if (template != null) el['template'] = template;
+    if (fontFamily != null && fontFamily.trim().isNotEmpty) {
+      el['font_family'] = fontFamily.trim();
+    }
     if (fontSizeValue != null) {
       final fs = _ensureMap(el, 'font_size');
       final unit = (fs['unit'] as String?) ?? 'ratio';

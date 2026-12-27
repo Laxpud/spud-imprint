@@ -23,6 +23,8 @@ abstract class ColophonBridge {
 
   List<rust_core.PresetSummary> listProfilePresets();
 
+  List<String> listSystemFonts();
+
   String getStylePresetJson(String id);
 
   String getProfilePresetJson(String id);
@@ -53,6 +55,16 @@ abstract class ColophonBridge {
 
   String loadStyleConfig(String path);
 
+  Future<rust_core.BatchItemSummaryDto> exportSinglePhoto({
+    required String imagePath,
+    required String outputPath,
+    required String styleIdOrJson,
+    required String profileIdOrJson,
+    required bool overwrite,
+    required Map<String, String> customVars,
+    required List<String> logoSearchDirs,
+  });
+
   Stream<rust_core.BatchProgressDto> startBatchExport(
     rust_core.BatchExportRequestDto request,
   );
@@ -74,6 +86,9 @@ class FrbColophonBridge implements ColophonBridge {
   @override
   List<rust_core.PresetSummary> listProfilePresets() =>
       rust_core.listProfilePresets();
+
+  @override
+  List<String> listSystemFonts() => rust_core.listSystemFonts();
 
   @override
   String getStylePresetJson(String id) =>
@@ -132,6 +147,25 @@ class FrbColophonBridge implements ColophonBridge {
   @override
   String loadStyleConfig(String path) =>
       rust_core.loadStyleConfig(path: path);
+
+  @override
+  Future<rust_core.BatchItemSummaryDto> exportSinglePhoto({
+    required String imagePath,
+    required String outputPath,
+    required String styleIdOrJson,
+    required String profileIdOrJson,
+    required bool overwrite,
+    required Map<String, String> customVars,
+    required List<String> logoSearchDirs,
+  }) => rust_core.exportSinglePhoto(
+    imagePath: imagePath,
+    outputPath: outputPath,
+    styleIdOrJson: styleIdOrJson,
+    profileIdOrJson: profileIdOrJson,
+    overwrite: overwrite,
+    customVars: customVars,
+    logoSearchDirs: logoSearchDirs,
+  );
 
   @override
   Stream<rust_core.BatchProgressDto> startBatchExport(

@@ -74,16 +74,26 @@ class _FakeFilePicker implements FilePickerService {
   Future<String?> pickSvgFile() async => 'C:/logos/sony.svg';
 
   @override
+  Future<String?> pickFontFile() async => 'C:/fonts/NotoSerifSC.ttf';
+
+  @override
   Future<String?> pickOpenStyleConfig() async => 'C:/configs/custom.toml';
 
   @override
   Future<String?> pickSaveStyleConfig({String? suggestedName}) async =>
       'C:/configs/${suggestedName ?? "style.toml"}';
+
+  @override
+  Future<String?> pickSaveExportImage({
+    required String suggestedName,
+    required String extension,
+  }) async => 'C:/output/$suggestedName';
 }
 
 class _FakeBridge implements ColophonBridge {
   String? savedPath;
   String? savedStyleJson;
+  String? singleExportOutput;
   String? cancelledJobId;
   late StreamController<BatchProgressDto> batchController;
 
@@ -121,6 +131,9 @@ class _FakeBridge implements ColophonBridge {
       description: 'Video 4K',
     ),
   ];
+
+  @override
+  List<String> listSystemFonts() => const ['Microsoft YaHei', 'Segoe UI'];
 
   @override
   String getStylePresetJson(String id) =>
@@ -177,6 +190,14 @@ class _FakeBridge implements ColophonBridge {
               LayoutWarningDto(
                 code: 'effective_dpi_below_threshold',
                 message: 'effective print DPI (180.0) is below threshold (240.0)',
+              ),
+              LayoutWarningDto(
+                code: 'missing_exif_fields',
+                message: 'missing template field(s): make, model, lens',
+              ),
+              LayoutWarningDto(
+                code: 'logo_not_found',
+                message: "logo SVG not found for source 'auto_exif_make'",
               ),
             ],
     );
@@ -241,6 +262,28 @@ class _FakeBridge implements ColophonBridge {
   String loadStyleConfig(String path) => _minimalJson;
 
   @override
+  Future<BatchItemSummaryDto> exportSinglePhoto({
+    required String imagePath,
+    required String outputPath,
+    required String styleIdOrJson,
+    required String profileIdOrJson,
+    required bool overwrite,
+    required Map<String, String> customVars,
+    required List<String> logoSearchDirs,
+  }) async {
+    singleExportOutput = outputPath;
+    return BatchItemSummaryDto(
+      source: imagePath,
+      output: outputPath,
+      profileId: profileIdOrJson,
+      ok: true,
+      bytesWritten: BigInt.from(20480),
+      error: null,
+      warnings: const [],
+    );
+  }
+
+  @override
   Stream<BatchProgressDto> startBatchExport(BatchExportRequestDto request) {
     batchController = StreamController<BatchProgressDto>();
     return batchController.stream;
@@ -255,9 +298,9 @@ class _FakeBridge implements ColophonBridge {
 
 void main() {
   testWidgets(
-    'Workbench imports photo, displays preview/warnings, edits style, saves config, and cancels batch export',
+    'Workbench UX polish: no dev jargon, undo/redo, double-click reset, font picker, and exports',
     (WidgetTester tester) async {
-      await tester.binding.setSurfaceSize(const Size(1440, 900));
+      await tester.binding.setSurfaceSize(const Size(1440, 960));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final bridge = _FakeBridge();
@@ -265,39 +308,105 @@ void main() {
       await tester.pumpWidget(ColophonApp(bridge: bridge, filePicker: picker));
       await tester.pumpAndSettle();
 
-      // Initially shows fallback layout metrics and low-DPI warning.
-      expect(find.text('Laxpud Colophon'), findsOneWidget);
-      expect(
-        find.textContaining('effective_dpi_below_threshold'),
-        findsOneWidget,
-      );
+      // No internal v2/TOML/raw error codes in user-facing UI.
+      expect(find.textContaining('v2'), findsNothing);
+      expect(find.textContaining('TOML'), findsNothing);
+      expect(find.textContaining('missing_exif_fields'), findsNothing);
+      expect(find.textContaining('auto_exif_make'), findsNothing);
+      expect(find.textContaining('打印清晰度偏低'), findsOneWidget);
+      expect(find.textContaining('照片缺少部分信息'), findsOneWidget);
+      expect(find.textContaining('未自动匹配到品牌 Logo'), findsOneWidget);
 
-      // Import a photo and verify EXIF + preview render.
+      // Import a photo and run single-photo export.
       await tester.tap(find.text('添加照片'));
       await tester.pumpAndSettle();
       expect(find.text('sample.jpg'), findsOneWidget);
       expect(find.textContaining('SONY A7M4'), findsOneWidget);
 
-      // Switch output profile to 4K Video and check dimensions update.
-      await tester.tap(find.text('4K 视频帧 16:9'));
+      await tester.tap(find.text('导出当前照片'));
       await tester.pumpAndSettle();
-      expect(find.text('输出 3840 × 2160 px', findRichText: true), findsOneWidget);
+      expect(bridge.singleExportOutput, contains('sample_print-4x6-300dpi'));
 
-      // Switch to 文案与 Logo tab and add a logo element, then save config.
+      // Toggle shadow, verify undo/redo toggles dirty state cleanly.
+      final styleList = find.byType(ListView).last;
+      final styleScrollable = find
+          .descendant(of: styleList, matching: find.byType(Scrollable))
+          .first;
+      final shadowSwitch = find.widgetWithText(SwitchListTile, '照片投影');
+      await tester.scrollUntilVisible(
+        shadowSwitch,
+        200,
+        scrollable: styleScrollable,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(shadowSwitch);
+      await tester.pumpAndSettle();
+      final undoBtn = find.widgetWithIcon(IconButton, Icons.undo);
+      final redoBtn = find.widgetWithIcon(IconButton, Icons.redo);
+      expect(tester.widget<IconButton>(undoBtn).onPressed, isNotNull);
+
+      await tester.tap(undoBtn);
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(undoBtn).onPressed, isNull);
+      expect(tester.widget<IconButton>(redoBtn).onPressed, isNotNull);
+
+      await tester.tap(redoBtn);
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(undoBtn).onPressed, isNotNull);
+
+      // Drag a slider slightly and double-click its label to reset to preset default.
+      final topPaddingSlider = find.text('上边距');
+      await tester.scrollUntilVisible(
+        topPaddingSlider,
+        -200,
+        scrollable: styleScrollable,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(topPaddingSlider);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(topPaddingSlider);
+      await tester.pumpAndSettle();
+
+      // Restore frame defaults.
+      final resetBtn = find.text('恢复默认');
+      await tester.scrollUntilVisible(
+        resetBtn,
+        -200,
+        scrollable: styleScrollable,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(resetBtn);
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('未保存修改'),
+        -200,
+        scrollable: styleScrollable,
+      );
+      expect(find.text('未保存修改'), findsOneWidget);
+
+      // Switch to 文案与 Logo tab, verify font selector & Chinese element name.
       await tester.tap(find.text('文案与 Logo'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Logo'));
+      expect(find.text('相机信息'), findsOneWidget);
+      await tester.tap(find.text('相机信息'));
       await tester.pumpAndSettle();
-      expect(find.text('编辑元素：logo_2'), findsOneWidget);
+      expect(find.text('字体'), findsOneWidget);
+      expect(find.text('默认无衬线'), findsOneWidget);
 
+      await tester.tap(find.byTooltip('选择本地字体文件（TTF / OTF）'));
+      await tester.pumpAndSettle();
+      expect(find.text('NotoSerifSC.ttf'), findsOneWidget);
+
+      // Save style via clean button label.
       await tester.tap(find.text('样式与规格'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('保存 v2 配置'));
+      await tester.tap(find.text('保存样式'));
       await tester.pumpAndSettle();
       expect(bridge.savedPath, contains('gallery-bottom-bar.toml'));
-      expect(bridge.savedStyleJson, contains('logo_2'));
+      expect(bridge.savedStyleJson, contains('NotoSerifSC.ttf'));
 
-      // Switch to 批量导出 tab, choose output directory, start and cancel job.
+      // Batch export start and cancel.
       await tester.tap(find.text('批量导出'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('选择目录'));

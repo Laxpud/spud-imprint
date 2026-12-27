@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'src/bridge/colophon_bridge.dart';
@@ -56,16 +57,22 @@ class WorkbenchPage extends StatefulWidget {
 
 class _WorkbenchPageState extends State<WorkbenchPage> {
   static const int _previewMaxEdgePx = 1000;
+  static const int _maxHistoryLength = 80;
 
-  late final CoreInfo _coreInfo;
   late final List<PresetSummary> _styles;
   late final List<PresetSummary> _profiles;
+  late final List<String> _systemFonts;
 
   late String _selectedStylePresetId;
   late String _selectedProfileId;
   late StyleEditorState _styleState;
+  late StyleEditorState _presetBaseline;
   bool _styleDirty = false;
   final Set<String> _batchProfileIds = {};
+
+  final List<StyleEditorState> _undoStack = [];
+  final List<StyleEditorState> _redoStack = [];
+  bool _transactionRecorded = false;
 
   final List<String> _photos = [];
   String? _selectedPhotoPath;
@@ -85,6 +92,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   String _filenameTemplate = '{stem}_{profile}';
   bool _overwrite = true;
   bool _isExporting = false;
+  bool _isExportingSingle = false;
   String? _activeJobId;
   BatchProgressDto? _exportProgress;
   final List<BatchItemSummaryDto> _exportLog = [];
@@ -93,15 +101,17 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   @override
   void initState() {
     super.initState();
-    _coreInfo = widget.bridge.getCoreInfo();
     _styles = widget.bridge.listStylePresets();
     _profiles = widget.bridge.listProfilePresets();
+    _systemFonts = widget.bridge.listSystemFonts();
     _selectedStylePresetId = _styles.first.id;
     _selectedProfileId = _profiles.first.id;
     _batchProfileIds.add(_selectedProfileId);
-    _styleState = StyleEditorState.fromJsonString(
+    final initial = StyleEditorState.fromJsonString(
       widget.bridge.getStylePresetJson(_selectedStylePresetId),
     );
+    _styleState = initial;
+    _presetBaseline = initial;
     _scheduleRender(immediate: true);
   }
 
@@ -123,6 +133,75 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
       ),
     );
+  }
+
+  void _pushUndo(StyleEditorState snapshot) {
+    _undoStack.add(snapshot);
+    if (_undoStack.length > _maxHistoryLength) {
+      _undoStack.removeAt(0);
+    }
+    _redoStack.clear();
+  }
+
+  void _beginStyleTransaction() {
+    _transactionRecorded = false;
+  }
+
+  void _applyStyle(
+    StyleEditorState next, {
+    bool immediate = false,
+    bool coalesce = false,
+  }) {
+    if (next.toJsonString() == _styleState.toJsonString()) return;
+    if (!coalesce || !_transactionRecorded) {
+      _pushUndo(_styleState);
+      _transactionRecorded = true;
+    }
+    setState(() {
+      _styleState = next;
+      _styleDirty = true;
+    });
+    _scheduleRender(immediate: immediate);
+  }
+
+  void _undo() {
+    if (_undoStack.isEmpty) return;
+    final previous = _undoStack.removeLast();
+    _redoStack.add(_styleState);
+    setState(() {
+      _styleState = previous;
+      _styleDirty =
+          _styleState.toJsonString() != _presetBaseline.toJsonString();
+      if (_selectedElementIndex != null &&
+          _selectedElementIndex! >= _styleState.elements.length) {
+        _selectedElementIndex = null;
+      }
+    });
+    _scheduleRender(immediate: true);
+  }
+
+  void _redo() {
+    if (_redoStack.isEmpty) return;
+    final next = _redoStack.removeLast();
+    _undoStack.add(_styleState);
+    setState(() {
+      _styleState = next;
+      _styleDirty =
+          _styleState.toJsonString() != _presetBaseline.toJsonString();
+      if (_selectedElementIndex != null &&
+          _selectedElementIndex! >= _styleState.elements.length) {
+        _selectedElementIndex = null;
+      }
+    });
+    _scheduleRender(immediate: true);
+  }
+
+  void _resetFrameAndBackground() {
+    _applyStyle(
+      _styleState.resetFrameAndBackgroundFrom(_presetBaseline),
+      immediate: true,
+    );
+    _showSnack('已恢复当前预设的画框与背景默认值');
   }
 
   void _scheduleRender({bool immediate = false}) {
@@ -245,9 +324,11 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       final nextState = StyleEditorState.fromJsonString(
         widget.bridge.getStylePresetJson(id),
       );
+      _pushUndo(_styleState);
       setState(() {
         _selectedStylePresetId = id;
         _styleState = nextState;
+        _presetBaseline = nextState;
         _styleDirty = false;
         _selectedElementIndex = null;
       });
@@ -265,14 +346,6 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     _scheduleRender(immediate: true);
   }
 
-  void _updateStyle(StyleEditorState next, {bool immediate = false}) {
-    setState(() {
-      _styleState = next;
-      _styleDirty = true;
-    });
-    _scheduleRender(immediate: immediate);
-  }
-
   void _handleDragElementEnd(int index, double dxPreviewPx, double dyPreviewPx) {
     final preview = _preview;
     if (preview == null) return;
@@ -284,7 +357,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       previewWidth: preview.previewWidth,
       previewHeight: preview.previewHeight,
     );
-    _updateStyle(next, immediate: true);
+    _applyStyle(next, immediate: true);
   }
 
   Future<void> _importStyleConfig() async {
@@ -293,15 +366,17 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       if (path == null || !mounted) return;
       final json = widget.bridge.loadStyleConfig(path);
       final parsed = StyleEditorState.fromJsonString(json);
+      _pushUndo(_styleState);
       setState(() {
         _styleState = parsed;
+        _presetBaseline = parsed;
         _styleDirty = false;
         _selectedElementIndex = null;
       });
       _scheduleRender(immediate: true);
       _showSnack('已导入样式配置');
     } catch (err) {
-      _showSnack('导入配置失败：$err', isError: true);
+      _showSnack('导入样式失败：$err', isError: true);
     }
   }
 
@@ -316,29 +391,30 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         styleJson: _styleState.toJsonString(pretty: true),
       );
       setState(() {
+        _presetBaseline = _styleState;
         _styleDirty = false;
       });
-      _showSnack('已保存配置：$path');
+      _showSnack('已保存样式：$path');
     } catch (err) {
-      _showSnack('保存配置失败：$err', isError: true);
+      _showSnack('保存样式失败：$err', isError: true);
     }
   }
 
   void _showTomlDialog() {
     try {
-      final toml = widget.bridge.exportStyleToml(
+      final content = widget.bridge.exportStyleToml(
         _styleState.toJsonString(pretty: true),
       );
       showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('当前 v2 样式配置（TOML）'),
+          title: const Text('当前样式配置'),
           content: SizedBox(
             width: 640,
             height: 420,
             child: SingleChildScrollView(
               child: SelectableText(
-                toml,
+                content,
                 style: const TextStyle(fontFamily: 'Consolas', fontSize: 12),
               ),
             ),
@@ -352,7 +428,43 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         ),
       );
     } catch (err) {
-      _showSnack('生成 TOML 失败：$err', isError: true);
+      _showSnack('生成配置预览失败：$err', isError: true);
+    }
+  }
+
+  Future<void> _exportCurrentPhoto() async {
+    final photoPath = _selectedPhotoPath;
+    if (photoPath == null || _isExportingSingle) return;
+    final stem = photoPath
+        .split(RegExp(r'[\\/]'))
+        .last
+        .replaceFirst(RegExp(r'\.[^.]+$'), '');
+    final ext = _selectedProfileId.startsWith('video') ? 'png' : 'jpeg';
+    try {
+      final outPath = await widget.filePicker.pickSaveExportImage(
+        suggestedName: '${stem}_$_selectedProfileId.$ext',
+        extension: ext,
+      );
+      if (outPath == null || !mounted) return;
+      setState(() => _isExportingSingle = true);
+      final result = await widget.bridge.exportSinglePhoto(
+        imagePath: photoPath,
+        outputPath: outPath,
+        styleIdOrJson: _styleState.toJsonString(),
+        profileIdOrJson: _selectedProfileId,
+        overwrite: true,
+        customVars: Map<String, String>.from(_customVars),
+        logoSearchDirs: List<String>.from(_logoSearchDirs),
+      );
+      if (!mounted) return;
+      final kb = (result.bytesWritten.toInt() / 1024).ceil();
+      _showSnack('已导出：${result.output}（$kb KB）');
+    } catch (err) {
+      _showSnack('导出失败：$err', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _isExportingSingle = false);
+      }
     }
   }
 
@@ -360,12 +472,25 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     try {
       final svgPath = await widget.filePicker.pickSvgFile();
       if (svgPath == null || !mounted) return;
-      _updateStyle(
+      _applyStyle(
         _styleState.updateLogoElement(index, source: svgPath),
         immediate: true,
       );
     } catch (err) {
       _showSnack('选择 SVG 失败：$err', isError: true);
+    }
+  }
+
+  Future<void> _pickFontForText(int index) async {
+    try {
+      final fontPath = await widget.filePicker.pickFontFile();
+      if (fontPath == null || !mounted) return;
+      _applyStyle(
+        _styleState.updateTextElement(index, fontFamily: fontPath),
+        immediate: true,
+      );
+    } catch (err) {
+      _showSnack('选择字体文件失败：$err', isError: true);
     }
   }
 
@@ -483,143 +608,177 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Laxpud Colophon'),
-        backgroundColor: colorScheme.surfaceContainerHighest,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Center(
-              child: Text(
-                'Core v${_coreInfo.version} · Schema v${_coreInfo.schemaVersion}',
-                style: textTheme.labelLarge?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _undo,
+        const SingleActivator(LogicalKeyboardKey.keyY, control: true): _redo,
+        const SingleActivator(
+          LogicalKeyboardKey.keyZ,
+          control: true,
+          shift: true,
+        ): _redo,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Laxpud Colophon'),
+            backgroundColor: colorScheme.surfaceContainerHighest,
+            actions: [
+              IconButton(
+                tooltip: '撤销 (Ctrl+Z)',
+                onPressed: _undoStack.isEmpty ? null : _undo,
+                icon: const Icon(Icons.undo),
+              ),
+              IconButton(
+                tooltip: '重做 (Ctrl+Y)',
+                onPressed: _redoStack.isEmpty ? null : _redo,
+                icon: const Icon(Icons.redo),
+              ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: FilledButton.tonalIcon(
+                  onPressed:
+                      _selectedPhotoPath == null || _isExportingSingle
+                      ? null
+                      : _exportCurrentPhoto,
+                  icon: const Icon(Icons.download_outlined, size: 18),
+                  label: Text(_isExportingSingle ? '导出中...' : '导出当前照片'),
                 ),
               ),
+            ],
+          ),
+          body: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 230,
+                  child: PhotoListSidebar(
+                    photos: _photos,
+                    selectedPath: _selectedPhotoPath,
+                    onAddImages: _addImages,
+                    onAddDirectory: _addDirectory,
+                    onClear: _clearPhotos,
+                    onSelectPhoto: _selectPhoto,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: PreviewCanvas(
+                    preview: _preview,
+                    fallbackLayout: _fallbackLayout,
+                    error: _previewError,
+                    loading: _loadingPreview,
+                    selectedPhotoPath: _selectedPhotoPath,
+                    selectedElementIndex: _selectedElementIndex,
+                    onSelectElement: (idx) =>
+                        setState(() => _selectedElementIndex = idx),
+                    onDragElementEnd: _handleDragElementEnd,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 360,
+                  child: InspectorPanel(
+                    styles: _styles,
+                    profiles: _profiles,
+                    systemFonts: _systemFonts,
+                    selectedStylePresetId: _selectedStylePresetId,
+                    selectedProfileId: _selectedProfileId,
+                    batchProfileIds: _batchProfileIds,
+                    styleState: _styleState,
+                    presetBaseline: _presetBaseline,
+                    styleDirty: _styleDirty,
+                    selectedElementIndex: _selectedElementIndex,
+                    customVars: _customVars,
+                    logoSearchDirs: _logoSearchDirs,
+                    photoCount: _photos.length,
+                    outputDir: _outputDir,
+                    filenameTemplate: _filenameTemplate,
+                    overwrite: _overwrite,
+                    isExporting: _isExporting,
+                    exportProgress: _exportProgress,
+                    exportLog: _exportLog,
+                    onSelectStylePreset: _selectStylePreset,
+                    onSelectPreviewProfile: _selectPreviewProfile,
+                    onToggleBatchProfile: (id, enabled) {
+                      setState(() {
+                        if (enabled) {
+                          _batchProfileIds.add(id);
+                        } else {
+                          _batchProfileIds.remove(id);
+                        }
+                      });
+                    },
+                    onStyleEditStart: _beginStyleTransaction,
+                    onStyleChanged: (next) => _applyStyle(next),
+                    onStyleChangedCoalesced: (next) =>
+                        _applyStyle(next, coalesce: true),
+                    onResetFrameAndBackground: _resetFrameAndBackground,
+                    onImportStyleConfig: _importStyleConfig,
+                    onSaveStyleConfig: _saveStyleConfig,
+                    onShowTomlDialog: _showTomlDialog,
+                    onSelectElement: (idx) =>
+                        setState(() => _selectedElementIndex = idx),
+                    onAddTextElement: () {
+                      final next = _styleState.addTextElement();
+                      _pushUndo(_styleState);
+                      setState(() {
+                        _styleState = next;
+                        _styleDirty = true;
+                        _selectedElementIndex = next.elements.length - 1;
+                      });
+                      _scheduleRender(immediate: true);
+                    },
+                    onAddLogoElement: () {
+                      final next = _styleState.addLogoElement();
+                      _pushUndo(_styleState);
+                      setState(() {
+                        _styleState = next;
+                        _styleDirty = true;
+                        _selectedElementIndex = next.elements.length - 1;
+                      });
+                      _scheduleRender(immediate: true);
+                    },
+                    onRemoveElement: (idx) {
+                      final next = _styleState.removeElement(idx);
+                      _pushUndo(_styleState);
+                      setState(() {
+                        _styleState = next;
+                        _styleDirty = true;
+                        _selectedElementIndex = null;
+                      });
+                      _scheduleRender(immediate: true);
+                    },
+                    onResetElementOffset: (idx) => _applyStyle(
+                      _styleState.resetElementOffset(idx),
+                      immediate: true,
+                    ),
+                    onPickSvgForLogo: _pickSvgForLogo,
+                    onPickFontForText: _pickFontForText,
+                    onAddLogoSearchDir: _addLogoSearchDir,
+                    onCustomVarChanged: (key, value) {
+                      if (value.trim().isEmpty) {
+                        _customVars.remove(key);
+                      } else {
+                        _customVars[key] = value;
+                      }
+                      _scheduleRender();
+                    },
+                    onPickOutputDir: _pickOutputDir,
+                    onFilenameTemplateChanged: (v) => _filenameTemplate = v,
+                    onOverwriteChanged: (v) => setState(() => _overwrite = v),
+                    onStartBatchExport: _startBatchExport,
+                    onCancelBatchExport: _cancelBatchExport,
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              width: 230,
-              child: PhotoListSidebar(
-                photos: _photos,
-                selectedPath: _selectedPhotoPath,
-                onAddImages: _addImages,
-                onAddDirectory: _addDirectory,
-                onClear: _clearPhotos,
-                onSelectPhoto: _selectPhoto,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: PreviewCanvas(
-                preview: _preview,
-                fallbackLayout: _fallbackLayout,
-                error: _previewError,
-                loading: _loadingPreview,
-                selectedPhotoPath: _selectedPhotoPath,
-                selectedElementIndex: _selectedElementIndex,
-                onSelectElement: (idx) =>
-                    setState(() => _selectedElementIndex = idx),
-                onDragElementEnd: _handleDragElementEnd,
-              ),
-            ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 360,
-              child: InspectorPanel(
-                styles: _styles,
-                profiles: _profiles,
-                selectedStylePresetId: _selectedStylePresetId,
-                selectedProfileId: _selectedProfileId,
-                batchProfileIds: _batchProfileIds,
-                styleState: _styleState,
-                styleDirty: _styleDirty,
-                selectedElementIndex: _selectedElementIndex,
-                customVars: _customVars,
-                logoSearchDirs: _logoSearchDirs,
-                photoCount: _photos.length,
-                outputDir: _outputDir,
-                filenameTemplate: _filenameTemplate,
-                overwrite: _overwrite,
-                isExporting: _isExporting,
-                exportProgress: _exportProgress,
-                exportLog: _exportLog,
-                onSelectStylePreset: _selectStylePreset,
-                onSelectPreviewProfile: _selectPreviewProfile,
-                onToggleBatchProfile: (id, enabled) {
-                  setState(() {
-                    if (enabled) {
-                      _batchProfileIds.add(id);
-                    } else {
-                      _batchProfileIds.remove(id);
-                    }
-                  });
-                },
-                onStyleChanged: (next) => _updateStyle(next),
-                onImportStyleConfig: _importStyleConfig,
-                onSaveStyleConfig: _saveStyleConfig,
-                onShowTomlDialog: _showTomlDialog,
-                onSelectElement: (idx) =>
-                    setState(() => _selectedElementIndex = idx),
-                onAddTextElement: () {
-                  final next = _styleState.addTextElement();
-                  setState(() {
-                    _styleState = next;
-                    _styleDirty = true;
-                    _selectedElementIndex = next.elements.length - 1;
-                  });
-                  _scheduleRender(immediate: true);
-                },
-                onAddLogoElement: () {
-                  final next = _styleState.addLogoElement();
-                  setState(() {
-                    _styleState = next;
-                    _styleDirty = true;
-                    _selectedElementIndex = next.elements.length - 1;
-                  });
-                  _scheduleRender(immediate: true);
-                },
-                onRemoveElement: (idx) {
-                  final next = _styleState.removeElement(idx);
-                  setState(() {
-                    _styleState = next;
-                    _styleDirty = true;
-                    _selectedElementIndex = null;
-                  });
-                  _scheduleRender(immediate: true);
-                },
-                onResetElementOffset: (idx) => _updateStyle(
-                  _styleState.resetElementOffset(idx),
-                  immediate: true,
-                ),
-                onPickSvgForLogo: _pickSvgForLogo,
-                onAddLogoSearchDir: _addLogoSearchDir,
-                onCustomVarChanged: (key, value) {
-                  if (value.trim().isEmpty) {
-                    _customVars.remove(key);
-                  } else {
-                    _customVars[key] = value;
-                  }
-                  _scheduleRender();
-                },
-                onPickOutputDir: _pickOutputDir,
-                onFilenameTemplateChanged: (v) => _filenameTemplate = v,
-                onOverwriteChanged: (v) => setState(() => _overwrite = v),
-                onStartBatchExport: _startBatchExport,
-                onCancelBatchExport: _cancelBatchExport,
-              ),
-            ),
-          ],
         ),
       ),
     );

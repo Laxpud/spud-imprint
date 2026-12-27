@@ -11,8 +11,8 @@ pub mod validation;
 
 pub use color::{process_icc_rgba8, ColorError};
 pub use elements::{
-    interpolate_template, render_elements_rgba, render_elements_rgba_with_bounds, ElementsError,
-    InterpolatedTemplate, RenderedElementBox,
+    interpolate_template, list_system_font_families, render_elements_rgba,
+    render_elements_rgba_with_bounds, ElementsError, InterpolatedTemplate, RenderedElementBox,
 };
 pub use export::{encode_image, EncodedImage, ExportError};
 pub use geometry::{

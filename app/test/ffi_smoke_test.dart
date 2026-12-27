@@ -31,6 +31,9 @@ void main() {
       expect(info.schemaVersion, 2);
       expect(info.supportedExtensions, contains('jpg'));
 
+      final fonts = listSystemFonts();
+      expect(fonts, isNotEmpty);
+
       final styles = listStylePresets();
       final profiles = listProfilePresets();
       expect(styles.length, 3);
@@ -114,6 +117,20 @@ void main() {
           '${tempDir.path}${Platform.pathSeparator}sample_exif_social-2048-srgb.jpeg',
         );
         expect(exported.existsSync(), isTrue);
+
+        final singleOut =
+            '${tempDir.path}${Platform.pathSeparator}single_smoke.jpeg';
+        final singleResult = await exportSinglePhoto(
+          imagePath: fixturePath,
+          outputPath: singleOut,
+          styleIdOrJson: 'minimal-white',
+          profileIdOrJson: 'social-2048-srgb',
+          overwrite: true,
+          customVars: const {},
+          logoSearchDirs: const [],
+        );
+        expect(singleResult.ok, isTrue);
+        expect(File(singleResult.output).existsSync(), isTrue);
       } finally {
         tempDir.deleteSync(recursive: true);
       }

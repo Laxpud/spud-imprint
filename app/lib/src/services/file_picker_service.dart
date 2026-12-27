@@ -8,9 +8,16 @@ abstract class FilePickerService {
 
   Future<String?> pickSvgFile();
 
+  Future<String?> pickFontFile();
+
   Future<String?> pickOpenStyleConfig();
 
   Future<String?> pickSaveStyleConfig({String? suggestedName});
+
+  Future<String?> pickSaveExportImage({
+    required String suggestedName,
+    required String extension,
+  });
 }
 
 /// Default implementation backed by `file_selector`.
@@ -18,17 +25,22 @@ class FlutterFilePickerService implements FilePickerService {
   const FlutterFilePickerService();
 
   static const _imageGroup = XTypeGroup(
-    label: 'Images',
+    label: '图片文件',
     extensions: ['jpg', 'jpeg', 'png', 'bmp', 'tiff', 'tif'],
   );
 
   static const _svgGroup = XTypeGroup(
-    label: 'SVG Logos',
+    label: 'SVG Logo',
     extensions: ['svg'],
   );
 
+  static const _fontGroup = XTypeGroup(
+    label: '字体文件',
+    extensions: ['ttf', 'otf', 'ttc'],
+  );
+
   static const _styleConfigGroup = XTypeGroup(
-    label: 'Colophon v2 Config',
+    label: '样式配置文件',
     extensions: ['toml', 'json'],
   );
 
@@ -50,6 +62,12 @@ class FlutterFilePickerService implements FilePickerService {
   }
 
   @override
+  Future<String?> pickFontFile() async {
+    final file = await openFile(acceptedTypeGroups: const [_fontGroup]);
+    return file?.path;
+  }
+
+  @override
   Future<String?> pickOpenStyleConfig() async {
     final file = await openFile(acceptedTypeGroups: const [_styleConfigGroup]);
     return file?.path;
@@ -60,6 +78,24 @@ class FlutterFilePickerService implements FilePickerService {
     final location = await getSaveLocation(
       acceptedTypeGroups: const [_styleConfigGroup],
       suggestedName: suggestedName ?? 'custom-style.toml',
+    );
+    return location?.path;
+  }
+
+  @override
+  Future<String?> pickSaveExportImage({
+    required String suggestedName,
+    required String extension,
+  }) async {
+    final normalizedExt = extension.replaceFirst('.', '').toLowerCase();
+    final location = await getSaveLocation(
+      acceptedTypeGroups: [
+        XTypeGroup(
+          label: normalizedExt.toUpperCase(),
+          extensions: [normalizedExt],
+        ),
+      ],
+      suggestedName: suggestedName,
     );
     return location?.path;
   }

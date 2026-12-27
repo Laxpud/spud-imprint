@@ -439,6 +439,27 @@ void main() {
       expect(find.text('清晰描边'), findsOneWidget);
       expect(find.text('逐字'), findsOneWidget);
 
+      // Verify clear 定位基准 (照片 / 画布 / 边栏) + visual 3x3 anchor grid.
+      final basisLabel = find.text('定位基准');
+      await tester.scrollUntilVisible(
+        basisLabel,
+        200,
+        scrollable: elementsScrollable,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('照片'), findsOneWidget);
+      expect(find.text('画布'), findsOneWidget);
+      expect(find.text('边栏'), findsOneWidget);
+      await tester.tap(find.text('照片'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('右下'));
+      await tester.pumpAndSettle();
+      expect(find.text('照片 · 右下'), findsOneWidget);
+      await tester.tap(find.text('边栏'));
+      await tester.pumpAndSettle();
+      expect(find.text('底栏'), findsOneWidget);
+      expect(find.text('顶栏'), findsOneWidget);
+
       // Add a date watermark via quick button and pick spaced CJK date format.
       final addDateBtn = find.widgetWithText(OutlinedButton, '日期水印');
       await tester.scrollUntilVisible(

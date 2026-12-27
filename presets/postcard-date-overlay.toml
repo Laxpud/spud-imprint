@@ -33,7 +33,7 @@ enabled = false
 [[elements]]
 id = "date_overlay"
 kind = "text"
-zone = "canvas"
+zone = "photo"
 anchor = "bottom_center"
 template = "{date:%Y.%m.%d}"
 missing_field_policy = "omit"
@@ -50,7 +50,7 @@ contrast_mode = "off"
 
 [elements.offset]
 x = { unit = "ratio", value = 0.0 }
-y = { unit = "ratio", value = -0.095 }
+y = { unit = "ratio", value = -0.050 }
 
 [elements.stroke]
 width = { unit = "ratio", value = 0.0009 }

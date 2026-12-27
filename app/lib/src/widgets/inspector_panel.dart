@@ -4,12 +4,32 @@ import '../bridge/colophon_bridge.dart';
 import '../models/style_editor_model.dart';
 
 const _zoneLabels = <String, String>{
+  'photo': '照片',
+  'canvas': '画布',
   'bottom_bar': '底栏',
   'top_bar': '顶栏',
   'left_bar': '左栏',
   'right_bar': '右栏',
-  'canvas': '整图',
 };
+
+const _barZones = <(String, String)>[
+  ('bottom_bar', '底栏'),
+  ('top_bar', '顶栏'),
+  ('left_bar', '左栏'),
+  ('right_bar', '右栏'),
+];
+
+const _anchorGridOrder = <String>[
+  'top_left',
+  'top_center',
+  'top_right',
+  'center_left',
+  'center',
+  'center_right',
+  'bottom_left',
+  'bottom_center',
+  'bottom_right',
+];
 
 const _anchorLabels = <String, String>{
   'top_left': '左上',
@@ -54,13 +74,6 @@ const _dateFormatOptions = <(String, String)>[
   ('{date:%b %d, %Y}', '欧美画廊'),
   ('{date:%^b %d, %Y}', '杂志大写'),
   ('{date:%Y 年 %m 月 %d 日}', '中文宋体'),
-];
-
-const _quickPositionOptions = <(String, String)>[
-  ('photo_bottom_center', '照片中下'),
-  ('photo_bottom_right', '照片右下'),
-  ('photo_bottom_left', '照片左下'),
-  ('bottom_bar_center', '底栏居中'),
 ];
 
 final _dateTokenPattern = RegExp(r'\{date(?::[^}]*)?\}');
@@ -138,7 +151,7 @@ InputDecoration _filledDecoration(
     fillColor: colorScheme.surface,
     prefixIcon: prefixIcon,
     suffixIcon: suffixIcon,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(8),
       borderSide: BorderSide(color: colorScheme.outlineVariant),
@@ -898,29 +911,20 @@ class _InspectorPanelState extends State<InspectorPanel> {
             offsetLabel,
           ),
         ] else ...[
-          _EditorSectionCard(
-            trailing: TextButton.icon(
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              ),
-              onPressed: () => widget.onResetElementOffset(index),
-              icon: const Icon(Icons.center_focus_strong, size: 14),
-              label: const Text('归零', style: TextStyle(fontSize: 12)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildZoneAnchorRow(context, index, kind, zone, anchor, st),
-                const SizedBox(height: 6),
-                Text(
-                  '偏移 $offsetLabel · 可在预览图上直接拖拽',
-                  style: textTheme.labelSmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+          _PositionCard(
+            zone: zone,
+            anchor: anchor,
+            offsetLabel: offsetLabel,
+            onSelectZoneAndAnchor: (nextZone, nextAnchor) =>
+                widget.onStyleChanged(
+                  st.setElementZoneAndAnchor(
+                    index,
+                    kind: kind,
+                    zone: nextZone,
+                    anchor: nextAnchor,
                   ),
                 ),
-              ],
-            ),
+            onResetOffset: () => widget.onResetElementOffset(index),
           ),
           const SizedBox(height: 10),
           if (kind == 'logo') ...[
@@ -1037,81 +1041,6 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ),
           ],
         ],
-      ],
-    );
-  }
-
-  Widget _buildZoneAnchorRow(
-    BuildContext context,
-    int index,
-    String kind,
-    String zone,
-    String anchor,
-    StyleEditorState st,
-  ) {
-    return Row(
-      children: [
-        Expanded(
-          child: _FieldGroup(
-            label: '区域',
-            child: DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: _zoneLabels.containsKey(zone) ? zone : 'bottom_bar',
-              decoration: _filledDecoration(context),
-              items: [
-                for (final entry in _zoneLabels.entries)
-                  DropdownMenuItem(
-                    value: entry.key,
-                    child: Text(entry.value, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: (v) {
-                if (v == null) return;
-                if (kind == 'text') {
-                  widget.onStyleChanged(st.updateTextElement(index, zone: v));
-                } else if (kind == 'logo') {
-                  widget.onStyleChanged(st.updateLogoElement(index, zone: v));
-                } else {
-                  widget.onStyleChanged(
-                    st.updateDividerElement(index, zone: v),
-                  );
-                }
-              },
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _FieldGroup(
-            label: '锚点',
-            child: DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: _anchorLabels.containsKey(anchor)
-                  ? anchor
-                  : 'center',
-              decoration: _filledDecoration(context),
-              items: [
-                for (final entry in _anchorLabels.entries)
-                  DropdownMenuItem(
-                    value: entry.key,
-                    child: Text(entry.value, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: (v) {
-                if (v == null) return;
-                if (kind == 'text') {
-                  widget.onStyleChanged(st.updateTextElement(index, anchor: v));
-                } else if (kind == 'logo') {
-                  widget.onStyleChanged(st.updateLogoElement(index, anchor: v));
-                } else {
-                  widget.onStyleChanged(
-                    st.updateDividerElement(index, anchor: v),
-                  );
-                }
-              },
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -1254,22 +1183,29 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: SizedBox(
-                        height: 40,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => _openFontPickerDialog(
+                    child: SizedBox(
+                      height: 40,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _openFontPickerDialog(
+                          context,
+                          index,
+                          currentFont,
+                          uniqueFonts,
+                          st,
+                        ),
+                        child: InputDecorator(
+                          decoration: _filledDecoration(
                             context,
-                            index,
-                            currentFont,
-                            uniqueFonts,
-                            st,
-                          ),
-                          child: InputDecorator(
-                            decoration: _filledDecoration(
-                              context,
-                              suffixIcon: const Icon(Icons.search, size: 18),
+                            suffixIcon: const Icon(Icons.search, size: 18),
+                          ).copyWith(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 0,
                             ),
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
                             child: Text(
                               _fontDisplayName(currentFont),
                               overflow: TextOverflow.ellipsis,
@@ -1279,6 +1215,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         ),
                       ),
                     ),
+                  ),
                     const SizedBox(width: 8),
                     Tooltip(
                       message: '选择本地字体文件（TTF / OTF）',
@@ -1444,23 +1381,12 @@ class _InspectorPanelState extends State<InspectorPanel> {
               const SizedBox(height: 14),
               _FieldGroup(
                 label: '可读性保护',
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final opt in _readabilityOptions)
-                      ChoiceChip(
-                        visualDensity: VisualDensity.compact,
-                        label: Text(
-                          opt.$2,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        selected: readabilityStyle == opt.$1,
-                        onSelected: (_) => widget.onStyleChanged(
-                          st.updateTextElement(index, readabilityStyle: opt.$1),
-                        ),
-                      ),
-                  ],
+                child: _OptionBar(
+                  options: _readabilityOptions,
+                  value: readabilityStyle,
+                  onChanged: (next) => widget.onStyleChanged(
+                    st.updateTextElement(index, readabilityStyle: next),
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1498,59 +1424,20 @@ class _InspectorPanelState extends State<InspectorPanel> {
           ),
         ),
         const SizedBox(height: 10),
-        _EditorSectionCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    '快捷位置',
-                    style: textTheme.labelSmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const Spacer(),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                    ),
-                    onPressed: () => widget.onResetElementOffset(index),
-                    icon: const Icon(Icons.center_focus_strong, size: 14),
-                    label: const Text('归零', style: TextStyle(fontSize: 12)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final pos in _quickPositionOptions)
-                    ActionChip(
-                      visualDensity: VisualDensity.compact,
-                      label: Text(pos.$2, style: const TextStyle(fontSize: 12)),
-                      onPressed: () => widget.onStyleChanged(
-                        st.applyQuickPosition(index, pos.$1),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              _buildZoneAnchorRow(context, index, 'text', zone, anchor, st),
-              const SizedBox(height: 6),
-              Text(
-                '偏移 $offsetLabel · 可在预览图上直接拖拽',
-                style: textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+        _PositionCard(
+          zone: zone,
+          anchor: anchor,
+          offsetLabel: offsetLabel,
+          onSelectZoneAndAnchor: (nextZone, nextAnchor) =>
+              widget.onStyleChanged(
+                st.setElementZoneAndAnchor(
+                  index,
+                  kind: 'text',
+                  zone: nextZone,
+                  anchor: nextAnchor,
                 ),
               ),
-            ],
-          ),
+          onResetOffset: () => widget.onResetElementOffset(index),
         ),
         const SizedBox(height: 6),
         ExpansionTile(
@@ -1985,6 +1872,472 @@ class _FieldGroup extends StatelessWidget {
   }
 }
 
+class _PositionCard extends StatelessWidget {
+  const _PositionCard({
+    required this.zone,
+    required this.anchor,
+    required this.offsetLabel,
+    required this.onSelectZoneAndAnchor,
+    required this.onResetOffset,
+  });
+
+  final String zone;
+  final String anchor;
+  final String offsetLabel;
+  final void Function(String zone, String anchor) onSelectZoneAndAnchor;
+  final VoidCallback onResetOffset;
+
+  bool get _isBarZone =>
+      zone == 'bottom_bar' ||
+      zone == 'top_bar' ||
+      zone == 'left_bar' ||
+      zone == 'right_bar';
+
+  String get _basis => zone == 'photo'
+      ? 'photo'
+      : zone == 'canvas'
+      ? 'canvas'
+      : 'bar';
+
+  List<(String, String)> get _contextualShortcuts {
+    if (_basis == 'photo') {
+      return const [
+        ('bottom_center', '中下'),
+        ('bottom_right', '右下'),
+        ('bottom_left', '左下'),
+      ];
+    }
+    if (_basis == 'canvas') {
+      return const [
+        ('bottom_center', '中下'),
+        ('bottom_right', '右下'),
+        ('center', '居中'),
+      ];
+    }
+    return const [
+      ('center', '居中'),
+      ('center_left', '靠左'),
+      ('center_right', '靠右'),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final zoneLabel = _zoneLabels[zone] ?? '底栏';
+    final anchorLabel = _anchorLabels[anchor] ?? '居中';
+
+    return _EditorSectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _FieldGroup(
+            label: '定位基准',
+            child: _BasisToggle(
+              value: _basis,
+              onChanged: (nextBasis) {
+                if (nextBasis == _basis) return;
+                if (nextBasis == 'photo') {
+                  onSelectZoneAndAnchor('photo', 'bottom_center');
+                } else if (nextBasis == 'canvas') {
+                  onSelectZoneAndAnchor('canvas', 'bottom_center');
+                } else {
+                  final nextBar = _isBarZone ? zone : 'bottom_bar';
+                  onSelectZoneAndAnchor(nextBar, 'center');
+                }
+              },
+            ),
+          ),
+          if (_isBarZone) ...[
+            const SizedBox(height: 8),
+            _BarZoneSelector(
+              value: zone,
+              onChanged: (nextBar) => onSelectZoneAndAnchor(nextBar, anchor),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _FieldGroup(
+                label: '对齐位置',
+                child: _AnchorGridPicker(
+                  selectedAnchor: _anchorLabels.containsKey(anchor)
+                      ? anchor
+                      : 'center',
+                  onSelect: (nextAnchor) =>
+                      onSelectZoneAndAnchor(zone, nextAnchor),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '$zoneLabel · $anchorLabel',
+                            style: textTheme.labelMedium?.copyWith(
+                              color: colorScheme.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: onResetOffset,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.center_focus_strong,
+                                  size: 13,
+                                  color: colorScheme.primary,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '归零',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: colorScheme.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final sc in _contextualShortcuts)
+                          ChoiceChip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(
+                              sc.$2,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            selected: anchor == sc.$1,
+                            onSelected: (_) =>
+                                onSelectZoneAndAnchor(zone, sc.$1),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      '偏移 $offsetLabel',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '可在预览图直接拖拽微调',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.78,
+                        ),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BasisToggle extends StatelessWidget {
+  const _BasisToggle({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    const options = <(String, String, IconData)>[
+      ('photo', '照片', Icons.crop_original),
+      ('canvas', '画布', Icons.fullscreen),
+      ('bar', '边栏', Icons.border_bottom),
+    ];
+
+    return Container(
+      height: 36,
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          for (var i = 0; i < options.length; i++) ...[
+            if (i > 0)
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: colorScheme.outlineVariant,
+              ),
+            Expanded(
+              child: InkWell(
+                onTap: () => onChanged(options[i].$1),
+                child: Container(
+                  height: 36,
+                  color: value == options[i].$1
+                      ? colorScheme.secondaryContainer
+                      : Colors.transparent,
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        options[i].$3,
+                        size: 14,
+                        color: value == options[i].$1
+                            ? colorScheme.onSecondaryContainer
+                            : colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        options[i].$2,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: value == options[i].$1
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                          color: value == options[i].$1
+                              ? colorScheme.onSecondaryContainer
+                              : colorScheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _BarZoneSelector extends StatelessWidget {
+  const _BarZoneSelector({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      height: 32,
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          for (var i = 0; i < _barZones.length; i++) ...[
+            if (i > 0)
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: colorScheme.outlineVariant,
+              ),
+            Expanded(
+              child: InkWell(
+                onTap: () => onChanged(_barZones[i].$1),
+                child: Container(
+                  height: 32,
+                  color: value == _barZones[i].$1
+                      ? colorScheme.primaryContainer
+                      : Colors.transparent,
+                  alignment: Alignment.center,
+                  child: Text(
+                    _barZones[i].$2,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: value == _barZones[i].$1
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: value == _barZones[i].$1
+                          ? colorScheme.onPrimaryContainer
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _AnchorGridPicker extends StatelessWidget {
+  const _AnchorGridPicker({
+    required this.selectedAnchor,
+    required this.onSelect,
+  });
+
+  final String selectedAnchor;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      width: 90,
+      height: 90,
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Column(
+        children: [
+          for (var row = 0; row < 3; row++)
+            Expanded(
+              child: Row(
+                children: [
+                  for (var col = 0; col < 3; col++)
+                    Expanded(
+                      child: Builder(
+                        builder: (context) {
+                          final key = _anchorGridOrder[row * 3 + col];
+                          final active = key == selectedAnchor;
+                          return Tooltip(
+                            message: _anchorLabels[key] ?? key,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => onSelect(key),
+                              child: Center(
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 120),
+                                  width: active ? 13 : 8,
+                                  height: active ? 13 : 8,
+                                  decoration: BoxDecoration(
+                                    color: active
+                                        ? colorScheme.primary
+                                        : colorScheme.outlineVariant,
+                                    shape: BoxShape.circle,
+                                    boxShadow: active
+                                        ? [
+                                            BoxShadow(
+                                              color: colorScheme.primary
+                                                  .withValues(alpha: 0.28),
+                                              blurRadius: 0,
+                                              spreadRadius: 3,
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OptionBar extends StatelessWidget {
+  const _OptionBar({
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<(String, String)> options;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      height: 36,
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          for (var i = 0; i < options.length; i++) ...[
+            if (i > 0)
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: colorScheme.outlineVariant,
+              ),
+            Expanded(
+              flex: options[i].$2.length <= 1 ? 3 : 5,
+              child: InkWell(
+                onTap: () => onChanged(options[i].$1),
+                child: Container(
+                  height: 36,
+                  color: value == options[i].$1
+                      ? colorScheme.secondaryContainer
+                      : Colors.transparent,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    options[i].$2,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: value == options[i].$1
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: value == options[i].$1
+                          ? colorScheme.onSecondaryContainer
+                          : colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _AlignmentToggle extends StatelessWidget {
   const _AlignmentToggle({required this.value, required this.onChanged});
 
@@ -2047,13 +2400,9 @@ class _AlignmentToggle extends StatelessWidget {
 }
 
 class _EditorSectionCard extends StatelessWidget {
-  const _EditorSectionCard({
-    required this.child,
-    this.trailing,
-  });
+  const _EditorSectionCard({required this.child});
 
   final Widget child;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -2067,16 +2416,7 @@ class _EditorSectionCard extends StatelessWidget {
           color: colorScheme.outlineVariant.withValues(alpha: 0.55),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (trailing != null) ...[
-            Align(alignment: Alignment.centerRight, child: trailing!),
-            const SizedBox(height: 6),
-          ],
-          child,
-        ],
-      ),
+      child: child,
     );
   }
 }

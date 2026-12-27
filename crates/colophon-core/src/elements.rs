@@ -867,6 +867,7 @@ fn zone_rect_for(layout: &ResolvedLayout, zone: LayoutZone) -> Rect {
             width: layout.canvas_width,
             height: layout.canvas_height,
         },
+        LayoutZone::Photo => layout.photo_rect,
     }
 }
 

@@ -702,3 +702,56 @@ fn feathered_backdrop_outline_and_per_char_contrast_handle_split_background() {
         "expected clean white sky 20px above tight glyph halo, got {above_px:?}"
     );
 }
+
+#[test]
+fn photo_zone_anchors_inside_actual_photo_rect_for_square_photo() {
+    let mut style = builtin_style("postcard-date-overlay").expect("postcard style");
+    if let ElementConfig::Text(ref mut el) = style.elements[0] {
+        el.zone = LayoutZone::Photo;
+        el.anchor = Anchor::BottomRight;
+        el.offset = Offset2D {
+            x: Length::ratio(-0.045),
+            y: Length::ratio(-0.050),
+        };
+    }
+    let profile = builtin_profile("print-canon-kp108in-300dpi").expect("kp108in profile");
+    // 1:1 photo on 1748x1181 landscape postcard leaves wide left/right white margins.
+    let layout = solve_layout(2000, 2000, &style, &profile).expect("square layout");
+    let pr = layout.photo_rect;
+    assert!(
+        pr.x + (pr.width as i32) < layout.canvas_width as i32 - 200,
+        "expected wide right margin around square photo, got {pr:?}"
+    );
+
+    let mut canvas = RgbaImage::from_pixel(
+        layout.canvas_width,
+        layout.canvas_height,
+        Rgba([255, 255, 255, 255]),
+    );
+    let meta = PhotoMetadata {
+        date: Some("2026-04-30".into()),
+        has_exif: true,
+        ..PhotoMetadata::default()
+    };
+    let (_, boxes) = render_elements_rgba_with_bounds(
+        &mut canvas,
+        &style,
+        &layout,
+        &meta,
+        &BTreeMap::new(),
+        &[],
+    )
+    .expect("render photo zone");
+    assert_eq!(boxes.len(), 1);
+    let rect = boxes[0].rect;
+    assert_eq!(boxes[0].zone, LayoutZone::Photo);
+    assert_eq!(boxes[0].zone_rect, pr);
+    assert!(
+        rect.x >= pr.x && rect.x + rect.width as i32 <= pr.x + pr.width as i32,
+        "expected date box horizontally inside photo_rect {pr:?}, got {rect:?}"
+    );
+    assert!(
+        rect.y >= pr.y && rect.y + rect.height as i32 <= pr.y + pr.height as i32,
+        "expected date box vertically inside photo_rect {pr:?}, got {rect:?}"
+    );
+}

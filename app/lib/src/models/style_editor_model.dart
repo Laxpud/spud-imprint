@@ -212,11 +212,11 @@ class StyleEditorState {
     list.add({
       'id': 'date_overlay_${list.length + 1}',
       'kind': 'text',
-      'zone': 'canvas',
+      'zone': 'photo',
       'anchor': 'bottom_center',
       'offset': {
         'x': {'unit': 'ratio', 'value': 0.0},
-        'y': {'unit': 'ratio', 'value': -0.095},
+        'y': {'unit': 'ratio', 'value': -0.050},
       },
       'template': '{date:%Y.%m.%d}',
       'missing_field_policy': 'omit',
@@ -491,44 +491,111 @@ class StyleEditorState {
     return updateTextElement(index, template: nextTemplate);
   }
 
+  StyleEditorState setElementZoneAndAnchor(
+    int index, {
+    required String kind,
+    required String zone,
+    required String anchor,
+    bool smartOffset = true,
+  }) {
+    final align = anchor.endsWith('_left')
+        ? 'left'
+        : anchor.endsWith('_right')
+        ? 'right'
+        : 'center';
+
+    double ox = 0.0;
+    double oy = 0.0;
+    if (smartOffset) {
+      if (zone == 'photo') {
+        ox = anchor.endsWith('_left')
+            ? 0.045
+            : anchor.endsWith('_right')
+            ? -0.045
+            : 0.0;
+        oy = anchor.startsWith('top_')
+            ? 0.045
+            : anchor.startsWith('bottom_')
+            ? -0.050
+            : 0.0;
+      } else if (zone == 'canvas') {
+        ox = anchor.endsWith('_left')
+            ? 0.04
+            : anchor.endsWith('_right')
+            ? -0.04
+            : 0.0;
+        oy = anchor.startsWith('top_')
+            ? 0.04
+            : anchor.startsWith('bottom_')
+            ? -0.04
+            : 0.0;
+      } else {
+        // Bar zones default vertically centered inside the bar.
+        ox = anchor.endsWith('_left')
+            ? 0.04
+            : anchor.endsWith('_right')
+            ? -0.04
+            : 0.0;
+        oy = 0.0;
+      }
+    }
+
+    if (kind == 'text') {
+      return updateTextElement(
+        index,
+        zone: zone,
+        anchor: anchor,
+        align: align,
+        offsetX: smartOffset ? ox : null,
+        offsetY: smartOffset ? oy : null,
+      );
+    }
+
+    final next = _deepCopyMap(_data);
+    final list = _ensureElementList(next);
+    if (index < 0 || index >= list.length) return this;
+    final el = list[index] as Map<String, dynamic>;
+    el['zone'] = zone;
+    el['anchor'] = anchor;
+    if (smartOffset) {
+      el['offset'] = {
+        'x': {'unit': 'ratio', 'value': _roundForUnit(ox, 'ratio')},
+        'y': {'unit': 'ratio', 'value': _roundForUnit(oy, 'ratio')},
+      };
+    }
+    return StyleEditorState._(next);
+  }
+
   StyleEditorState applyQuickPosition(int index, String preset) {
     switch (preset) {
       case 'photo_bottom_right':
-        return updateTextElement(
+        return setElementZoneAndAnchor(
           index,
-          zone: 'canvas',
+          kind: 'text',
+          zone: 'photo',
           anchor: 'bottom_right',
-          offsetX: -0.095,
-          offsetY: -0.095,
-          align: 'right',
         );
       case 'photo_bottom_left':
-        return updateTextElement(
+        return setElementZoneAndAnchor(
           index,
-          zone: 'canvas',
+          kind: 'text',
+          zone: 'photo',
           anchor: 'bottom_left',
-          offsetX: 0.095,
-          offsetY: -0.095,
-          align: 'left',
         );
       case 'bottom_bar_center':
-        return updateTextElement(
+        return setElementZoneAndAnchor(
           index,
+          kind: 'text',
           zone: 'bottom_bar',
           anchor: 'center',
-          offsetX: 0.0,
-          offsetY: 0.0,
-          align: 'center',
         );
       case 'photo_bottom_center':
       default:
-        return updateTextElement(
+        return setElementZoneAndAnchor(
           index,
-          zone: 'canvas',
+          kind: 'text',
+          zone: 'photo',
           anchor: 'bottom_center',
-          offsetX: 0.0,
-          offsetY: -0.095,
-          align: 'center',
         );
     }
   }

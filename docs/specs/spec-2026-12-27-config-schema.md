@@ -174,7 +174,7 @@ TOML 内联表与 JSON 对象同构：
 | --- | --- | --- | --- | --- |
 | `id` | `string` | 否 | — | 元素唯一标识，供 UI 编辑与 `job` 覆盖引用 |
 | `kind` | `"text" \| "logo" \| "divider"` | 是 | — | 元素类型 |
-| `zone` | `"bottom_bar" \| "top_bar" \| "left_bar" \| "right_bar" \| "canvas"` | 是 | — | 所在布局区域 |
+| `zone` | `"bottom_bar" \| "top_bar" \| "left_bar" \| "right_bar" \| "canvas" \| "photo"` | 是 | — | 所在布局区域（`photo` 相对于照片主体区域） |
 | `anchor` | 9 宫格枚举 | 是 | — | `top_left`、`top_center`、`top_right`、`center_left`、`center`、`center_right`、`bottom_left`、`bottom_center`、`bottom_right` |
 | `offset.x` / `offset.y` | `Length` | 否 | `0` | 相对锚点的偏移量；同时承载未来界面拖拽后的自由坐标 |
 

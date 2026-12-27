@@ -709,6 +709,7 @@ fn layout_zone_name(zone: LayoutZone) -> &'static str {
         LayoutZone::LeftBar => "left_bar",
         LayoutZone::RightBar => "right_bar",
         LayoutZone::Canvas => "canvas",
+        LayoutZone::Photo => "photo",
     }
 }
 

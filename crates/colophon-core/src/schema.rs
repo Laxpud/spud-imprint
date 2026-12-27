@@ -670,6 +670,7 @@ pub enum LayoutZone {
     LeftBar,
     RightBar,
     Canvas,
+    Photo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

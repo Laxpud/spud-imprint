@@ -412,11 +412,11 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
             photo: PhotoConfig::default(),
             elements: vec![ElementConfig::Text(TextElement {
                 id: Some("date_overlay".into()),
-                zone: LayoutZone::Canvas,
+                zone: LayoutZone::Photo,
                 anchor: Anchor::BottomCenter,
                 offset: Offset2D {
                     x: Length::ratio(0.0),
-                    y: Length::ratio(-0.095),
+                    y: Length::ratio(-0.050),
                 },
                 template: "{date:%Y.%m.%d}".into(),
                 missing_field_policy: MissingFieldPolicy::Omit,

@@ -1,8 +1,8 @@
 # 需求重塑、技术栈重构与分段推进讨论
 
-- **状态**：草案（已完成方向共识，尚未转为正式 spec / 实施计划）
+- **状态**：已部分转入正式规格与路线图（阶段 0 的配置契约与目标架构已转入 [v2 Schema 规格](../specs/spec-2026-12-27-config-schema.md) 与 [架构说明](../architecture.md)，阶段 1–3 路线已移入 [路线图](../roadmap.md)）
 - **日期**：2026-12-27
-- **关联文档**：[品牌与命名设计讨论](design-2026-12-27-brand-identity.md) · [当前架构说明](../architecture.md) · [当前任务入口](../../TODO.md)
+- **关联文档**：[品牌与命名设计讨论](design-2026-12-27-brand-identity.md) · [v2 Schema 规格](../specs/spec-2026-12-27-config-schema.md) · [架构说明](../architecture.md) · [路线图](../roadmap.md) · [当前任务](../../TODO.md)
 
 > **边界说明**：本文档只沉淀已达成的方向共识、初步设计提案与待决问题，**保存草案不等于授权实施**。仓库当前实际运行的实现仍以 `src/spud_imprint/`（Python CLI）与 `gui/`（Tauri 2 原型）为准；下方“设计提案”和“分段推进节奏”待后续逐阶段确认并转为正式 spec 或实施计划后再落地。
 

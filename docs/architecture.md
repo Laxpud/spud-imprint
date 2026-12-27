@@ -1,78 +1,92 @@
 # 架构说明
 
-本文档记录 Spud Imprint 当前的架构方向和主要技术决策。它不是用户操作手册，而是帮助后续开发判断“为什么这样做”的背景文档。
+- **核对基线**：`v0.1.0-python-prototype`（提交 `e4fe2c7`）
+- **文档范围**：区分当前仓库内已冻结的 Python + Tauri 原型实现，以及 Laxpud Colophon 下一阶段的 Rust + Flutter 目标架构。
 
-## 总体方向
+## 一、当前已冻结实现（基线 `v0.1.0-python-prototype`）
 
-Spud Imprint 会按分层方式演进：
+仓库当前代码仍是 Python + Pillow 核心、Python CLI、Windows PyInstaller 打包脚本，以及 `gui/` 下的 Tauri 2 + React/TS 最小批处理原型。该版本已打 Git tag `v0.1.0-python-prototype` 冻结作为参考基线，不再叠加复杂排版或旧版 Schema 兼容逻辑。
 
-1. Python 核心库：负责图片读取、画布布局、EXIF 元数据提取、文字渲染和导出。
-2. Python CLI：负责批处理、自动化和未来 GUI 可复用的命令入口。
-3. 桌面 GUI：未来使用 Tauri + React/TypeScript 实现现代跨平台界面。
+```mermaid
+flowchart LR
+    user["用户 / 桌面原型"] --> gui["gui/ (Tauri 2 + React)"]
+    user --> cli["src/spud_imprint/cli.py"]
+    gui -->|"调用子进程"| cli
+    cli --> config["config.py + validation.py"]
+    cli --> pipeline["pipeline.py"]
+    pipeline --> canvas["canvas.py"]
+    pipeline --> metadata["metadata.py"]
+    pipeline --> text["text.py"]
+    pipeline --> export["export.py"]
+```
 
-核心原则是：图像处理逻辑不绑定 CLI 或 GUI。CLI 和未来 GUI 都应该调用同一套核心处理模型。
+### 基线源码映射
 
-## 预览和导出
+| 模块或目录 | 职责 |
+| --- | --- |
+| `src/spud_imprint/cli.py` | `batch`、`preview`、`validate-config` 子命令、退出码与终端输出 |
+| `src/spud_imprint/config.py`、`validation.py` | v1 TOML 加载、模板覆盖与字段校验 |
+| `src/spud_imprint/pipeline.py` | 单图、预览与批处理流程编排 |
+| `src/spud_imprint/canvas.py` | 不缩放原图的虚拟画布、边距、圆角、阴影与模糊背景 |
+| `src/spud_imprint/metadata.py`、`text.py` | EXIF 分类读取、字段格式化与文字绘制 |
+| `src/spud_imprint/export.py`、`resources.py` | 格式导出、DPI 写入与打包资源路径解析 |
+| `packaging/windows/`、`scripts/` | Windows PyInstaller one-dir 构建与冒烟测试 |
+| `gui/` | Tauri 2 + React/TS 最小桌面壳（仅选路径、调用 CLI 与展示日志） |
 
-未来 GUI 会有可交互预览页面，例如拖动文字、调整位置、修改边距、切换画布比例等。
+## 二、目标架构（Laxpud Colophon，规划中）
 
-预览层和最终导出层必须共享同一份配置模型。用户在预览中看到的布局，应当能被同一份配置驱动的 Python 导出流程复现，避免出现“预览是一套逻辑，导出是另一套逻辑”的问题。
+> 本节描述阶段 1–3 要落地的目标架构，**当前尚未在源码中实现**。配置契约见 [v2 Schema 规格](specs/spec-2026-12-27-config-schema.md)，分阶段推进计划见 [路线图](roadmap.md)。
 
-## 技术决策
+### 1. 容器与渲染一致性
 
-### 继续使用 Python 作为第一阶段核心
+目标架构将图像处理、几何求解、排版、色彩管理、EXIF 策略与批量导出全部下沉到纯 Rust 核心库 `colophon-core`，上层同时提供原生 CLI 与 Flutter 全端应用：
 
-当前已有代码是 Python，Pillow 已经能覆盖主要图像处理需求，包括读取图片、绘制文字、处理圆角、阴影、模糊背景和导出文件。
+```mermaid
+flowchart TB
+    subgraph clients["交互入口"]
+        cli["colophon-cli (原生命令行)"]
+        flutter["Flutter 全端界面 (桌面 / 移动 / HarmonyOS)"]
+    end
 
-第一阶段继续使用 Python，可以降低重构成本，先把功能边界、配置模型和测试体系稳定下来。
+    subgraph core["colophon-core (纯 Rust 统一核心)"]
+        schema["v2 Schema 解析与严格校验 (TOML / JSON)"]
+        norm["输入规范化 (EXIF 方向校正 / 元数据 / ICC)"]
+        geom["几何求解器 (Print / Social / Video / Original)"]
+        render["排版与渲染 (缩放 / SVG Logo / 阴影 / 文字)"]
+        export["色彩转换、EXIF 策略与并发导出"]
+    end
 
-### 先做 CLI，再做 GUI
+    cli -->|"直接调用"| schema
+    flutter -->|"flutter_rust_bridge"| schema
+    schema --> norm --> geom --> render --> export
+```
 
-CLI 是更稳定的底层入口：
+- **单一渲染内核**：界面预览时将缩略图交给 `colophon-core` 的同一套布局与渲染管线生成，避免出现前端 Canvas 与后端渲染引擎两套坐标/字体测量偏差。
+- **低成本保留 CLI**：`colophon-cli` 是 `colophon-core` 的薄命令行封装，直接编译为原生单文件可执行程序，不再依赖 Python 运行时或 PyInstaller。
+- **零 C/C++ 强依赖倾向**：为降低多端交叉编译阻力，阶段 1 优先评估纯 Rust 组件（如 `fast_image_resize`、`moxcms`、`resvg` + `tiny-skia`、`cosmic-text`、`rayon` 等）。具体 crate 选型以阶段 1 实测结果为准。
 
-- 方便批量处理真实照片。
-- 方便写自动化测试。
-- 方便未来 GUI 通过 sidecar 或内部命令复用。
-- 方便在没有图形界面的环境中运行。
+### 2. 三层正交处理管线
 
-GUI 应该建立在稳定 CLI 和核心库之上，而不是直接把图像处理逻辑写进界面层。
+为避免同一套视觉样式在打印、流媒体分享和视频三个场景下重复维护配置，核心处理模型拆为三个正交层：
 
-### 未来 GUI 使用 Tauri + React/TypeScript
+```text
+输入规范化              视觉样式 / 印记模板 (Style)         输出规格 (OutputProfile)
+- EXIF 方向校正   ×   - 四边独立边距（支持不对称底栏）  ×   - Print（物理尺寸 + DPI + 告警）
+- EXIF 元数据解析     - 背景（纯色 / 模糊）                 - Social（长边上限 + sRGB + 去 EXIF）
+- ICC 色彩识别        - 照片效果（圆角 / 真 alpha 投影）     - Video（精确像素 W×H + 帧间对齐）
+                      - 多元素槽位（文字 / SVG Logo / 分割线）- Original（可选：原像素外扩母版）
+```
 
-目标 GUI 是现代、跨平台、可分发的桌面应用。Tauri + React/TypeScript 适合承担界面层：
+### 3. 多平台分发与 HarmonyOS 退路
 
-- Tauri 负责桌面壳和跨平台打包。
-- React/TypeScript 负责复杂交互界面。
-- Canvas 相关库负责可操作预览。
+- **目标范围**：Windows / macOS / Linux / iOS / Android + HarmonyOS；若移动端或 HarmonyOS 遇到不可逾越的阻塞，可回退至桌面三端。
+- **HarmonyOS 策略**：Rust 官方已将 `aarch64-unknown-linux-ohos` 列为 Tier-2 目标，`colophon-core` 可直接编译为鸿蒙 `.so`。界面层优先依赖 OpenHarmony SIG 维护的 Flutter 适配分支与 DevEco Studio 打包 `.hap`；若适配链出现阻塞，可在不重写 `colophon-core` 的前提下改用 ArkTS + `ohos-rs` 接入同一核心库。
 
-### 预览编辑优先考虑 Konva.js
+## 三、关联文档
 
-如果预览页面需要用户直接拖动文字、缩放元素、选择对象和调整位置，Konva.js 或类似 Canvas 库比手写原生 Canvas 更适合。
-
-它可以帮助处理：
-
-- 拖拽。
-- 选中状态。
-- 控制点。
-- 图层。
-- 画布缩放。
-
-## 打包方向
-
-第一版 GUI 可以把 Python CLI 作为 Tauri sidecar 一起打包。最终用户不应该手动安装 Python、Pillow、Node.js 或 Rust。
-
-这种方式的优点是开发成本低，能复用已经稳定的 Python 核心。
-
-潜在问题是安装包体积会比纯原生实现更大。如果未来包体积、启动速度或分发体验成为明确问题，可以在不改变配置模型的前提下，把渲染核心逐步迁移到 Rust。
-
-## 暂不做的事
-
-当前阶段不优先做：
-
-- 直接重写为 Rust。
-- 在核心逻辑稳定前启动完整 GUI。
-- 为了真实照片测试把大图提交到 Git。
-- 为了版本演进创建 `v0.5.py` 这类脚本文件。
-
-这些决定的目的，是先建立清晰、可测试、可托管的项目基础，再扩展 GUI 和分发能力。
-
+- 当前任务与阶段 0 清单：[TODO.md](../TODO.md)
+- 后续里程碑与 Backlog：[roadmap.md](roadmap.md)
+- v2 配置与输出规格契约：[spec-2026-12-27-config-schema.md](specs/spec-2026-12-27-config-schema.md)
+- 需求与技术栈讨论原文：[requirement-2026-12-27-redesign-and-phases.md](discussions/requirement-2026-12-27-redesign-and-phases.md)
+- 品牌与命名讨论原文：[design-2026-12-27-brand-identity.md](discussions/design-2026-12-27-brand-identity.md)
+- 历史原型记录：[milestone-2026-12-27-python-cli-and-tauri-prototype.md](archive/milestone-2026-12-27-python-cli-and-tauri-prototype.md)

@@ -4,11 +4,15 @@
 
 ## 项目背景
 
-Spud Imprint 是一个批量照片加印与水印工具，用于把照片、画布布局、元数据文字和导出规则组合成可复用的处理流程。AI 代理应把本文件当作协作入口，项目方向和技术决策以 `docs/architecture.md` 为准。
+Spud Imprint 是一个批量照片加印与水印工具，用于把照片、画布布局、元数据文字和导出规则组合成可复用的处理流程。当前仓库代码（`src/spud_imprint/` 与 `gui/`）已打 tag `v0.1.0-python-prototype` 冻结作为参考实现；后续计划按 **Laxpud Colophon**（纯 Rust 统一核心 + Flutter 跨端界面）原地平滑演进，详见 `docs/architecture.md`。AI 代理应把本文件当作协作入口，项目方向和技术决策以 `docs/architecture.md` 为准。
 
 ## 文档入口
 
 - 架构背景和技术决策：`docs/architecture.md`。
+- v2 配置与输出规格契约：`docs/specs/spec-2026-12-27-config-schema.md`。
+- 阶段路线图与 Backlog：`docs/roadmap.md`。
+- 需求与品牌讨论草案：`docs/discussions/`。
+- 历史里程碑归档：`docs/archive/`。
 - 配置格式和模板说明：`docs/configuration.md`。
 - 面向学习者的代码导览：`docs/code-walkthrough.md`。
 - 开发、测试和发布流程：`docs/development.md`。

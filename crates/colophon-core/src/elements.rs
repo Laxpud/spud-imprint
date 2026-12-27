@@ -15,11 +15,12 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::geometry::{LayoutWarning, Rect, ResolvedLayout, WarningCode};
-use crate::imaging::{composite_source_over, fast_gaussian_blur_rgba};
+use crate::imaging::{composite_source_over, draw_rounded_rect_rgba, fast_gaussian_blur_rgba};
 use crate::metadata::PhotoMetadata;
 use crate::schema::{
     Anchor, Color, DividerElement, DividerOrientation, ElementConfig, LayoutZone, Length,
-    LogoElement, LogoFallback, MissingFieldPolicy, StyleBody, TextAlign, TextElement,
+    LogoElement, LogoFallback, MissingFieldPolicy, StyleBody, TextAlign, TextContrastMode,
+    TextElement,
 };
 
 #[derive(Debug, Error)]
@@ -365,20 +366,25 @@ fn render_text_element(
     let (origin_x, origin_y) =
         compute_anchor_origin(zone_rect, el.anchor, surf_w, surf_h, off_x, off_y);
 
+    let contrast_mode = el.effective_contrast_mode();
     let base_shadow = match &el.shadow {
         Some(shadow) => Some(parse_color(&shadow.color)?),
         None => None,
     };
-    let (eff_color, eff_shadow_color) = resolve_effective_text_colors(
-        canvas,
-        origin_x,
-        origin_y,
-        surf_w,
-        surf_h,
-        color,
-        base_shadow,
-        el.auto_contrast,
-    );
+    let (eff_color, eff_shadow_color) = if contrast_mode == TextContrastMode::Block {
+        resolve_effective_text_colors(
+            canvas,
+            origin_x,
+            origin_y,
+            surf_w,
+            surf_h,
+            color,
+            base_shadow,
+            true,
+        )
+    } else {
+        (color, base_shadow)
+    };
     let eff_attrs = attrs.color(CosmicColor::rgba(
         eff_color.r,
         eff_color.g,
@@ -390,6 +396,13 @@ fn render_text_element(
     buffer.set_size(Some(content_w.ceil().max(1.0)), Some(surf_h as f32));
     buffer.set_text(&interpolated.text, &eff_attrs, Shaping::Advanced, Some(align));
     buffer.shape_until_scroll(font_system, false);
+
+    // Sample per-glyph background luminance BEFORE drawing backdrop/shadow so glyphs track the photo.
+    let glyph_tints = if contrast_mode == TextContrastMode::PerChar {
+        build_per_char_glyph_tints(canvas, &buffer, origin_x, origin_y, pad_x, pad_y, color.a)
+    } else {
+        Vec::new()
+    };
 
     let mut text_surface = RgbaImage::new(surf_w, surf_h);
     buffer.draw(
@@ -413,7 +426,11 @@ fn render_text_element(
             if out_a <= 0.0 {
                 return;
             }
-            let src_rgb = [glyph_color.r(), glyph_color.g(), glyph_color.b()];
+            let src_rgb = if let Some(rgb) = lookup_glyph_tint(&glyph_tints, x, y) {
+                rgb
+            } else {
+                [glyph_color.r(), glyph_color.g(), glyph_color.b()]
+            };
             for c in 0..3 {
                 let blended = (src_rgb[c] as f32 * sa + dp[c] as f32 * da * (1.0 - sa)) / out_a;
                 dp[c] = blended.round().clamp(0.0, 255.0) as u8;
@@ -425,6 +442,41 @@ fn render_text_element(
     // If a custom rasterized color glyph was requested directly via swash cache, ensure unused warning stays clean.
     let _ = SwashContent::Mask;
 
+    // 1. Feathered dark scrim backdrop behind everything.
+    if let Some(backdrop) = &el.backdrop {
+        let bc = parse_color(&backdrop.color)?;
+        if bc.a > 0 {
+            let bx_pad = length_to_px(&backdrop.padding_x, short_edge, dpi).round().max(0.0) as u32;
+            let by_pad = length_to_px(&backdrop.padding_y, short_edge, dpi).round().max(0.0) as u32;
+            let blur_px = length_to_px(&backdrop.blur_radius, short_edge, dpi).max(0.0) as f32;
+            let blur_margin = (blur_px * 2.5).ceil() as u32 + 2;
+            let cap_w = surf_w.saturating_add(bx_pad * 2);
+            let cap_h = surf_h.saturating_add(by_pad * 2);
+            let layer_w = cap_w.saturating_add(blur_margin * 2);
+            let layer_h = cap_h.saturating_add(blur_margin * 2);
+            let radius = cap_h as f32 / 2.0;
+
+            if let Ok(mut scrim) = draw_rounded_rect_rgba(
+                layer_w,
+                layer_h,
+                blur_margin as f32,
+                blur_margin as f32,
+                cap_w as f32,
+                cap_h as f32,
+                radius,
+                [bc.r, bc.g, bc.b, bc.a],
+            ) {
+                if blur_px > 0.25 {
+                    scrim = fast_gaussian_blur_rgba(&scrim, blur_px);
+                }
+                let bx = origin_x - bx_pad as i32 - blur_margin as i32;
+                let by = origin_y - by_pad as i32 - blur_margin as i32;
+                composite_source_over(canvas, &scrim, bx, by, 1.0);
+            }
+        }
+    }
+
+    // 2. Drop shadow layer.
     if let (Some(shadow), Some(sc)) = (&el.shadow, eff_shadow_color) {
         let s_off_x = length_to_px(&shadow.offset_x, short_edge, dpi).round() as i32;
         let s_off_y = length_to_px(&shadow.offset_y, short_edge, dpi).round() as i32;
@@ -449,6 +501,22 @@ fn render_text_element(
             origin_y + s_off_y - pad as i32,
             1.0,
         );
+    }
+
+    // 3. Subtle circular-dilated outline stroke for high-contrast boundaries.
+    if let Some(stroke) = &el.stroke {
+        let sc = parse_color(&stroke.color)?;
+        let radius_f = length_to_px(&stroke.width, short_edge, dpi).max(0.0) as f32;
+        if sc.a > 0 && radius_f >= 0.35 {
+            let (stroke_surface, pad) = build_stroke_surface(&text_surface, radius_f, sc);
+            composite_source_over(
+                canvas,
+                &stroke_surface,
+                origin_x - pad as i32,
+                origin_y - pad as i32,
+                1.0,
+            );
+        }
     }
 
     composite_source_over(canvas, &text_surface, origin_x, origin_y, 1.0);
@@ -1137,4 +1205,118 @@ fn resolve_effective_text_colors(
     } else {
         (base_color, base_shadow)
     }
+}
+
+struct GlyphTint {
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+    rgb: [u8; 3],
+}
+
+fn build_per_char_glyph_tints(
+    canvas: &RgbaImage,
+    buffer: &Buffer,
+    origin_x: i32,
+    origin_y: i32,
+    pad_x: i32,
+    pad_y: i32,
+    _alpha: u8,
+) -> Vec<GlyphTint> {
+    let mut tints = Vec::new();
+    for run in buffer.layout_runs() {
+        let y0 = run.line_top.floor() as i32;
+        let y1 = (run.line_top + run.line_height).ceil() as i32;
+        let sample_h = (y1 - y0).max(4) as u32;
+        for glyph in run.glyphs {
+            let x0 = glyph.x.floor() as i32;
+            let x1 = (glyph.x + glyph.w).ceil() as i32;
+            let sample_w = (x1 - x0).max(4) as u32;
+            let cx = origin_x + pad_x + x0;
+            let cy = origin_y + pad_y + y0;
+            let bg_luma = sample_region_luminance(canvas, cx, cy, sample_w, sample_h).unwrap_or(0.0);
+            let rgb = if bg_luma >= 0.55 {
+                [0x1F, 0x23, 0x29]
+            } else {
+                [0xFA, 0xF8, 0xF5]
+            };
+            tints.push(GlyphTint { x0, y0, x1, y1, rgb });
+        }
+    }
+    tints
+}
+
+fn lookup_glyph_tint(tints: &[GlyphTint], x: i32, y: i32) -> Option<[u8; 3]> {
+    if tints.is_empty() {
+        return None;
+    }
+    if let Some(t) = tints
+        .iter()
+        .find(|t| y >= t.y0 && y <= t.y1 && x >= t.x0 && x <= t.x1)
+    {
+        return Some(t.rgb);
+    }
+    // Fall back to the nearest glyph box in case serif overhangs extend past advance width.
+    let mut best: Option<(i64, [u8; 3])> = None;
+    for t in tints {
+        let cx = (t.x0 + t.x1) / 2;
+        let cy = (t.y0 + t.y1) / 2;
+        let dx = (x - cx) as i64;
+        let dy = (y - cy) as i64;
+        let d2 = dx * dx + dy * dy;
+        if best.is_none_or(|(best_d2, _)| d2 < best_d2) {
+            best = Some((d2, t.rgb));
+        }
+    }
+    best.map(|(_, rgb)| rgb)
+}
+
+fn build_stroke_surface(
+    text_surface: &RgbaImage,
+    radius: f32,
+    color: crate::schema::Rgba,
+) -> (RgbaImage, u32) {
+    let r_ceil = radius.ceil().max(1.0) as i32;
+    let pad = (r_ceil + 1) as u32;
+    let sw = text_surface.width() as i32;
+    let sh = text_surface.height() as i32;
+    let dw = text_surface.width() + pad * 2;
+    let dh = text_surface.height() + pad * 2;
+
+    let mut offsets = Vec::new();
+    for dy in -r_ceil..=r_ceil {
+        for dx in -r_ceil..=r_ceil {
+            let dist = ((dx * dx + dy * dy) as f32).sqrt();
+            if dist <= radius + 0.8 {
+                let weight = if dist <= radius {
+                    1.0
+                } else {
+                    (1.0 - (dist - radius) / 0.8).clamp(0.0, 1.0)
+                };
+                offsets.push((dx, dy, weight));
+            }
+        }
+    }
+
+    let mut out = RgbaImage::new(dw, dh);
+    for sy in 0..sh {
+        for sx in 0..sw {
+            let src_a = text_surface.get_pixel(sx as u32, sy as u32)[3] as f32 / 255.0;
+            if src_a <= 0.01 {
+                continue;
+            }
+            for &(ox, oy, weight) in &offsets {
+                let tx = (sx + pad as i32 + ox) as u32;
+                let ty = (sy + pad as i32 + oy) as u32;
+                let a = (src_a * weight * color.a as f32).round().clamp(0.0, 255.0) as u8;
+                let dst = out.get_pixel_mut(tx, ty);
+                if a > dst[3] {
+                    *dst = Rgba([color.r, color.g, color.b, a]);
+                }
+            }
+        }
+    }
+
+    (out, pad)
 }

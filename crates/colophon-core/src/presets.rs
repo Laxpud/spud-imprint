@@ -9,7 +9,7 @@ use crate::schema::{
     LogoElement, LogoFallback, MetaConfig, MetadataConfig, MissingFieldPolicy, Offset2D,
     PaddingConfig, PhotoConfig, PhotoFit, PhotoShadowConfig, PrintTarget, ProfileBody, ProfileRef,
     SchemaError, SocialTarget, SolidBackground, StyleBody, StyleRef, TargetConfig, TextAlign,
-    TextElement, TextShadowConfig, VideoTarget,
+    TextElement, TextBackdropConfig, TextContrastMode, TextShadowConfig, VideoTarget,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -290,6 +290,9 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
                     letter_spacing: Length::px(0.0),
                     shadow: None,
                     auto_contrast: false,
+                    contrast_mode: TextContrastMode::Off,
+                    backdrop: None,
+                    stroke: None,
                 }),
                 ElementConfig::Logo(LogoElement {
                     id: Some("brand_logo".into()),
@@ -338,6 +341,9 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
                     letter_spacing: Length::px(0.0),
                     shadow: None,
                     auto_contrast: false,
+                    contrast_mode: TextContrastMode::Off,
+                    backdrop: None,
+                    stroke: None,
                 }),
             ],
         }),
@@ -377,6 +383,9 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
                 letter_spacing: Length::px(0.0),
                 shadow: None,
                 auto_contrast: false,
+                contrast_mode: TextContrastMode::Off,
+                backdrop: None,
+                stroke: None,
             })],
         }),
         "postcard-date-overlay" => Some(StyleBody {
@@ -421,11 +430,19 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
                 letter_spacing: Length::ratio(0.0025),
                 shadow: Some(TextShadowConfig {
                     offset_x: Length::ratio(0.0),
-                    offset_y: Length::ratio(0.0015),
-                    blur_radius: Length::ratio(0.0045),
-                    color: Color::new("#00000080"),
+                    offset_y: Length::ratio(0.0012),
+                    blur_radius: Length::ratio(0.0035),
+                    color: Color::new("#00000066"),
                 }),
-                auto_contrast: true,
+                auto_contrast: false,
+                contrast_mode: TextContrastMode::Off,
+                backdrop: Some(TextBackdropConfig {
+                    padding_x: Length::ratio(0.024),
+                    padding_y: Length::ratio(0.012),
+                    blur_radius: Length::ratio(0.022),
+                    color: Color::new("#00000073"),
+                }),
+                stroke: None,
             })],
         }),
         "blurred-poster" => Some(StyleBody {
@@ -477,6 +494,9 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
                 letter_spacing: Length::px(0.0),
                 shadow: None,
                 auto_contrast: false,
+                contrast_mode: TextContrastMode::Off,
+                backdrop: None,
+                stroke: None,
             })],
         }),
         _ => None,

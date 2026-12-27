@@ -345,7 +345,7 @@ fn box_blur_v(src: &[u8], dst: &mut [u8], w: usize, h: usize, r: usize) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_rounded_rect_rgba(
+pub(crate) fn draw_rounded_rect_rgba(
     surface_w: u32,
     surface_h: u32,
     x: f32,

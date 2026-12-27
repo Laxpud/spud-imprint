@@ -76,6 +76,8 @@ auto_contrast = true''';
     expect(annotated, contains('6.5 mm'));
     expect(annotated, contains('约 5 mm 白边'));
     expect(annotated, contains('{date:%Y 年 %m 月 %d 日}'));
+    expect(annotated, contains('per_char'));
+    expect(annotated, contains('backdrop'));
     expect(annotated, contains('auto_contrast = true'));
     for (final line in rawToml.split('\n')) {
       expect(annotated, contains(line));

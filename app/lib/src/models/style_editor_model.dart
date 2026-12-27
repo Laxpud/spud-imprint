@@ -230,11 +230,18 @@ class StyleEditorState {
       'letter_spacing': {'unit': 'ratio', 'value': 0.0025},
       'shadow': {
         'offset_x': {'unit': 'ratio', 'value': 0.0},
-        'offset_y': {'unit': 'ratio', 'value': 0.0015},
-        'blur_radius': {'unit': 'ratio', 'value': 0.0045},
-        'color': '#00000080',
+        'offset_y': {'unit': 'ratio', 'value': 0.0012},
+        'blur_radius': {'unit': 'ratio', 'value': 0.0035},
+        'color': '#00000066',
       },
-      'auto_contrast': true,
+      'backdrop': {
+        'padding_x': {'unit': 'ratio', 'value': 0.024},
+        'padding_y': {'unit': 'ratio', 'value': 0.012},
+        'blur_radius': {'unit': 'ratio', 'value': 0.022},
+        'color': '#00000073',
+      },
+      'auto_contrast': false,
+      'contrast_mode': 'off',
     });
     return StyleEditorState._(next);
   }
@@ -314,8 +321,23 @@ class StyleEditorState {
   }
 
   bool elementAutoContrast(int index) {
+    return elementContrastMode(index) != 'off';
+  }
+
+  String elementContrastMode(int index) {
     final el = elementAt(index);
-    return (el?['auto_contrast'] as bool?) ?? false;
+    final mode = el?['contrast_mode'] as String?;
+    if (mode == 'block' || mode == 'per_char') return mode!;
+    if ((el?['auto_contrast'] as bool?) ?? false) return 'block';
+    return 'off';
+  }
+
+  String elementReadabilityStyle(int index) {
+    final el = elementAt(index);
+    if (el?['backdrop'] is Map<String, dynamic>) return 'scrim';
+    if (el?['stroke'] is Map<String, dynamic>) return 'outline';
+    if (el?['shadow'] is Map<String, dynamic>) return 'soft';
+    return 'none';
   }
 
   String elementShadowPreset(int index) {
@@ -343,6 +365,8 @@ class StyleEditorState {
     String? anchor,
     double? letterSpacingValue,
     bool? autoContrast,
+    String? contrastMode,
+    String? readabilityStyle,
     String? shadowPreset,
     double? offsetX,
     double? offsetY,
@@ -372,7 +396,60 @@ class StyleEditorState {
     if (align != null) el['align'] = align;
     if (zone != null) el['zone'] = zone;
     if (anchor != null) el['anchor'] = anchor;
-    if (autoContrast != null) el['auto_contrast'] = autoContrast;
+    if (contrastMode != null) {
+      el['contrast_mode'] = contrastMode;
+      el['auto_contrast'] = false;
+    } else if (autoContrast != null) {
+      el['contrast_mode'] = autoContrast ? 'block' : 'off';
+      el['auto_contrast'] = autoContrast;
+    }
+    if (readabilityStyle != null) {
+      switch (readabilityStyle) {
+        case 'none':
+          el.remove('shadow');
+          el.remove('backdrop');
+          el.remove('stroke');
+          break;
+        case 'soft':
+          el.remove('backdrop');
+          el.remove('stroke');
+          el['shadow'] = {
+            'offset_x': {'unit': 'ratio', 'value': 0.0},
+            'offset_y': {'unit': 'ratio', 'value': 0.0015},
+            'blur_radius': {'unit': 'ratio', 'value': 0.0045},
+            'color': '#00000080',
+          };
+          break;
+        case 'scrim':
+          el.remove('stroke');
+          el['backdrop'] = {
+            'padding_x': {'unit': 'ratio', 'value': 0.024},
+            'padding_y': {'unit': 'ratio', 'value': 0.012},
+            'blur_radius': {'unit': 'ratio', 'value': 0.022},
+            'color': '#00000073',
+          };
+          el['shadow'] = {
+            'offset_x': {'unit': 'ratio', 'value': 0.0},
+            'offset_y': {'unit': 'ratio', 'value': 0.0012},
+            'blur_radius': {'unit': 'ratio', 'value': 0.0035},
+            'color': '#00000066',
+          };
+          break;
+        case 'outline':
+          el.remove('backdrop');
+          el['stroke'] = {
+            'width': {'unit': 'ratio', 'value': 0.0012},
+            'color': '#000000B8',
+          };
+          el['shadow'] = {
+            'offset_x': {'unit': 'ratio', 'value': 0.0},
+            'offset_y': {'unit': 'ratio', 'value': 0.0015},
+            'blur_radius': {'unit': 'ratio', 'value': 0.003},
+            'color': '#00000066',
+          };
+          break;
+      }
+    }
     if (shadowPreset != null) {
       if (shadowPreset == 'none') {
         el.remove('shadow');

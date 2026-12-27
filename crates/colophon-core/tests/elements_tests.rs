@@ -9,7 +9,7 @@ use colophon_core::{
     BackgroundConfig, Color, DividerElement, DividerOrientation, ElementConfig, FrameConfig,
     LayoutZone, Length, LogoElement, LogoFallback, MissingFieldPolicy, Offset2D, PaddingConfig,
     PhotoConfig, PhotoFit, PhotoMetadata, RenderOptions, SolidBackground, StyleBody, TextAlign,
-    TextElement, TextShadowConfig, WarningCode,
+    TextContrastMode, TextElement, TextShadowConfig, TextStrokeConfig, WarningCode,
 };
 use image::{Rgba, RgbaImage};
 
@@ -268,6 +268,9 @@ fn renders_multiline_centered_text_with_shadow() {
                 color: Color::new("#00000080"),
             }),
             auto_contrast: false,
+            contrast_mode: TextContrastMode::Off,
+            backdrop: None,
+            stroke: None,
         })],
     };
     let mut profile = builtin_profile("video-4k-16x9").expect("video");
@@ -436,7 +439,11 @@ fn renders_kp108in_postcard_preset_landscape_portrait_and_missing_exif() {
 
 #[test]
 fn auto_contrast_switches_light_text_to_dark_on_bright_background() {
-    let style = builtin_style("postcard-date-overlay").expect("postcard style");
+    let mut style = builtin_style("postcard-date-overlay").expect("postcard style");
+    if let ElementConfig::Text(ref mut el) = style.elements[0] {
+        el.backdrop = None;
+        el.contrast_mode = TextContrastMode::Block;
+    }
     let profile = builtin_profile("print-canon-kp108in-300dpi").expect("kp108in profile");
     let layout = solve_layout(3000, 2000, &style, &profile).expect("landscape layout");
     let meta = PhotoMetadata {
@@ -503,5 +510,137 @@ fn auto_contrast_switches_light_text_to_dark_on_bright_background() {
     assert!(
         light_glyph_pixels > 50,
         "expected light glyphs on dark background, got {light_glyph_pixels}"
+    );
+}
+
+#[test]
+fn feathered_backdrop_outline_and_per_char_contrast_handle_split_background() {
+    let base_style = builtin_style("postcard-date-overlay").expect("postcard style");
+    let profile = builtin_profile("print-canon-kp108in-300dpi").expect("kp108in profile");
+    let layout = solve_layout(3000, 2000, &base_style, &profile).expect("layout");
+    let meta = PhotoMetadata {
+        date: Some("2026-04-30".into()),
+        has_exif: true,
+        ..PhotoMetadata::default()
+    };
+
+    let make_split = || {
+        let mut img = RgbaImage::new(layout.canvas_width, layout.canvas_height);
+        let mid_x = layout.canvas_width / 2;
+        for y in 0..layout.canvas_height {
+            for x in 0..layout.canvas_width {
+                let color = if x < mid_x {
+                    Rgba([250, 250, 250, 255])
+                } else {
+                    Rgba([24, 42, 30, 255])
+                };
+                img.put_pixel(x, y, color);
+            }
+        }
+        img
+    };
+
+    // 1. Default feathered scrim gently darkens the bright side right behind text while leaving far sky white.
+    let mut scrim_canvas = make_split();
+    let (_, scrim_boxes) = render_elements_rgba_with_bounds(
+        &mut scrim_canvas,
+        &base_style,
+        &layout,
+        &meta,
+        &BTreeMap::new(),
+        &[],
+    )
+    .expect("render scrim");
+    let sr = scrim_boxes[0].rect;
+    let mut darkened_left = 0usize;
+    for y in sr.y as u32..(sr.y as u32 + sr.height) {
+        for x in sr.x as u32..(sr.x as u32 + sr.width / 2) {
+            let p = scrim_canvas.get_pixel(x, y);
+            if p[0] < 215 && p[1] < 215 && p[2] < 215 {
+                darkened_left += 1;
+            }
+        }
+    }
+    assert!(
+        darkened_left > 50,
+        "expected feathered scrim darkening behind text on white half, got {darkened_left}"
+    );
+    assert_eq!(scrim_canvas.get_pixel(100, 100), &Rgba([250, 250, 250, 255]));
+
+    // 2. Per-char auto-contrast draws dark glyphs on bright left half AND light glyphs on dark right half.
+    let mut per_char_style = base_style.clone();
+    if let ElementConfig::Text(ref mut el) = per_char_style.elements[0] {
+        el.backdrop = None;
+        el.shadow = None;
+        el.contrast_mode = TextContrastMode::PerChar;
+    }
+    let mut per_char_canvas = make_split();
+    let (_, pc_boxes) = render_elements_rgba_with_bounds(
+        &mut per_char_canvas,
+        &per_char_style,
+        &layout,
+        &meta,
+        &BTreeMap::new(),
+        &[],
+    )
+    .expect("render per_char");
+    let pr = pc_boxes[0].rect;
+    let mid_x = layout.canvas_width / 2;
+    let mut dark_left = 0usize;
+    let mut light_right = 0usize;
+    for y in pr.y as u32..(pr.y as u32 + pr.height) {
+        for x in pr.x as u32..(pr.x as u32 + pr.width) {
+            let p = per_char_canvas.get_pixel(x, y);
+            if x < mid_x && p[0] < 90 && p[1] < 90 && p[2] < 90 {
+                dark_left += 1;
+            }
+            if x >= mid_x && p[0] > 200 && p[1] > 200 && p[2] > 200 {
+                light_right += 1;
+            }
+        }
+    }
+    assert!(
+        dark_left > 20 && light_right > 20,
+        "expected dark left ({dark_left}) and light right ({light_right}) glyphs in per_char mode"
+    );
+
+    // 3. Outline stroke produces dark border pixels around light text on pure white.
+    let mut outline_style = base_style.clone();
+    if let ElementConfig::Text(ref mut el) = outline_style.elements[0] {
+        el.backdrop = None;
+        el.shadow = None;
+        el.contrast_mode = TextContrastMode::Off;
+        el.stroke = Some(TextStrokeConfig {
+            width: Length::ratio(0.0015),
+            color: Color::new("#000000B8"),
+        });
+    }
+    let mut white_canvas = RgbaImage::from_pixel(
+        layout.canvas_width,
+        layout.canvas_height,
+        Rgba([255, 255, 255, 255]),
+    );
+    let (_, ol_boxes) = render_elements_rgba_with_bounds(
+        &mut white_canvas,
+        &outline_style,
+        &layout,
+        &meta,
+        &BTreeMap::new(),
+        &[],
+    )
+    .expect("render outline");
+    let or = ol_boxes[0].rect;
+    let mut dark_outline = 0usize;
+    for y in or.y as u32..(or.y as u32 + or.height) {
+        for x in or.x as u32..(or.x as u32 + or.width) {
+            let p = white_canvas.get_pixel(x, y);
+            if p[0] < 130 && p[1] < 130 && p[2] < 130 {
+                dark_outline += 1;
+            }
+        }
+    }
+    assert!(
+        dark_outline > 50,
+        "expected dark outline pixels on white canvas, got {dark_outline}"
     );
 }

@@ -432,6 +432,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('快捷插入参数（点击插入到光标处）'), findsOneWidget);
 
+      // Verify readability options (feathered scrim, outline, per-char auto-contrast)
+      // and amber swatch parsing (#F4A261E6 must be orange, not purple).
+      expect(find.text('羽化暗晕'), findsOneWidget);
+      expect(find.text('清晰描边'), findsOneWidget);
+      expect(find.text('逐字'), findsOneWidget);
+
       // Add a date watermark via quick button and pick spaced CJK date format.
       final addDateBtn = find.text('日期水印');
       await tester.scrollUntilVisible(

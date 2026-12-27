@@ -107,6 +107,60 @@ const _placeholderTokens = <(String, String)>[
 
 final _hexColorPattern = RegExp(r'^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$');
 
+/// Parse `#RRGGBB` or CSS/Schema `#RRGGBBAA` into a Flutter [Color].
+Color _parseHexColor(String hex, {Color fallback = const Color(0xFF1F2329)}) {
+  final cleaned = hex.trim().replaceFirst('#', '');
+  if (cleaned.length == 6) {
+    final val = int.tryParse('FF$cleaned', radix: 16);
+    if (val != null) return Color(val);
+  } else if (cleaned.length == 8) {
+    final rgb = cleaned.substring(0, 6);
+    final alpha = cleaned.substring(6, 8);
+    final val = int.tryParse('$alpha$rgb', radix: 16);
+    if (val != null) return Color(val);
+  }
+  return fallback;
+}
+
+InputDecoration _filledDecoration(
+  BuildContext context, {
+  String? labelText,
+  String? hintText,
+  Widget? prefixIcon,
+  Widget? suffixIcon,
+}) {
+  final colorScheme = Theme.of(context).colorScheme;
+  return InputDecoration(
+    labelText: labelText,
+    hintText: hintText,
+    isDense: true,
+    filled: true,
+    fillColor: colorScheme.surface,
+    prefixIcon: prefixIcon,
+    suffixIcon: suffixIcon,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: colorScheme.outlineVariant),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: colorScheme.outlineVariant),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: colorScheme.primary, width: 1.4),
+    ),
+  );
+}
+
+const _readabilityOptions = <(String, String)>[
+  ('none', '无'),
+  ('soft', '柔和阴影'),
+  ('scrim', '羽化暗晕'),
+  ('outline', '清晰描边'),
+];
+
 String _formatLengthValue(double value, String unit) {
   if (unit == 'ratio') {
     return '${(value * 100).toStringAsFixed(1)}%';
@@ -786,12 +840,6 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
             ),
             IconButton(
-              tooltip: '重置位置偏移',
-              iconSize: 18,
-              onPressed: () => widget.onResetElementOffset(index),
-              icon: const Icon(Icons.center_focus_strong),
-            ),
-            IconButton(
               tooltip: '删除元素',
               iconSize: 18,
               onPressed: () => widget.onRemoveElement(index),
@@ -799,185 +847,219 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ),
           ],
         ),
-        Text(
-          '当前偏移：$offsetLabel（可在预览图上直接拖拽）',
-          style: textTheme.labelSmall,
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: _zoneLabels.containsKey(zone)
-                    ? zone
-                    : 'bottom_bar',
-                decoration: const InputDecoration(
-                  labelText: '区域',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-                items: [
-                  for (final entry in _zoneLabels.entries)
-                    DropdownMenuItem(
-                      value: entry.key,
-                      child: Text(entry.value, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: (v) {
-                  if (v == null) return;
-                  if (kind == 'text') {
-                    widget.onStyleChanged(st.updateTextElement(index, zone: v));
-                  } else if (kind == 'logo') {
-                    widget.onStyleChanged(st.updateLogoElement(index, zone: v));
-                  } else {
-                    widget.onStyleChanged(
-                      st.updateDividerElement(index, zone: v),
-                    );
-                  }
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: _anchorLabels.containsKey(anchor)
-                    ? anchor
-                    : 'center',
-                decoration: const InputDecoration(
-                  labelText: '锚点',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-                items: [
-                  for (final entry in _anchorLabels.entries)
-                    DropdownMenuItem(
-                      value: entry.key,
-                      child: Text(entry.value, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: (v) {
-                  if (v == null) return;
-                  if (kind == 'text') {
-                    widget.onStyleChanged(
-                      st.updateTextElement(index, anchor: v),
-                    );
-                  } else if (kind == 'logo') {
-                    widget.onStyleChanged(
-                      st.updateLogoElement(index, anchor: v),
-                    );
-                  } else {
-                    widget.onStyleChanged(
-                      st.updateDividerElement(index, anchor: v),
-                    );
-                  }
-                },
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         if (kind == 'text') ...[
-          _buildTextElementControls(context, index, el, st, baseline),
-        ] else if (kind == 'logo') ...[
-          Text(
-            el['source'] == 'auto_exif_make'
-                ? '来源：按照片品牌自动匹配'
-                : '来源：${el['source']}',
-            style: textTheme.bodySmall,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => widget.onStyleChanged(
-                  st.updateLogoElement(index, source: 'auto_exif_make'),
-                ),
-                icon: const Icon(Icons.auto_awesome, size: 16),
-                label: const Text('自动匹配品牌'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => widget.onPickSvgForLogo(index),
-                icon: const Icon(Icons.upload_file, size: 16),
-                label: const Text('选择 SVG'),
-              ),
-              TextButton.icon(
-                onPressed: widget.onAddLogoSearchDir,
-                icon: const Icon(Icons.create_new_folder_outlined, size: 16),
-                label: const Text('Logo 目录'),
-              ),
-            ],
-          ),
-          if (widget.logoSearchDirs.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              '搜索目录：${widget.logoSearchDirs.join("；")}',
-              style: textTheme.labelSmall,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-          const SizedBox(height: 8),
-          _LabeledSlider(
-            label: 'Logo 高度',
-            value: st.elementLogoHeightValue(index).clamp(0.01, 0.12),
-            min: 0.01,
-            max: 0.12,
-            valueLabel: _formatLengthValue(
-              st.elementLogoHeightValue(index),
-              'ratio',
-            ),
-            onChangeStart: widget.onStyleEditStart,
-            onChanged: (v) => widget.onStyleChangedCoalesced(
-              st.updateLogoElement(index, heightValue: v),
-            ),
-            onReset: () => widget.onStyleChanged(
-              st.updateLogoElement(
-                index,
-                heightValue: baseline.elementLogoHeightValue(index),
-              ),
-            ),
-          ),
-          TextField(
-            controller: _tintController,
-            decoration: const InputDecoration(
-              labelText: '单色着色（留空保留原色）',
-              hintText: '#1F2329',
-              isDense: true,
-              border: OutlineInputBorder(),
-            ),
-            onChanged: (v) {
-              final trimmed = v.trim();
-              if (trimmed.isEmpty || _hexColorPattern.hasMatch(trimmed)) {
-                widget.onStyleChangedCoalesced(
-                  st.updateLogoElement(index, tint: trimmed),
-                );
-              }
-            },
+          _buildTextElementControls(
+            context,
+            index,
+            el,
+            st,
+            baseline,
+            zone,
+            anchor,
+            offsetLabel,
           ),
         ] else ...[
-          TextField(
-            controller: _colorController,
-            decoration: const InputDecoration(
-              labelText: '分割线颜色',
-              hintText: '#D0D7DE',
-              isDense: true,
-              border: OutlineInputBorder(),
+          _EditorSectionCard(
+            title: '位置',
+            trailing: TextButton.icon(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              ),
+              onPressed: () => widget.onResetElementOffset(index),
+              icon: const Icon(Icons.center_focus_strong, size: 14),
+              label: const Text('归零', style: TextStyle(fontSize: 12)),
             ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildZoneAnchorRow(context, index, kind, zone, anchor, st),
+                const SizedBox(height: 6),
+                Text(
+                  '偏移 $offsetLabel · 可在预览图上直接拖拽',
+                  style: textTheme.labelSmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (kind == 'logo') ...[
+            _EditorSectionCard(
+              title: '品牌 Logo',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    el['source'] == 'auto_exif_make'
+                        ? '来源：按照片品牌自动匹配'
+                        : '来源：${el['source']}',
+                    style: textTheme.bodySmall,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => widget.onStyleChanged(
+                          st.updateLogoElement(index, source: 'auto_exif_make'),
+                        ),
+                        icon: const Icon(Icons.auto_awesome, size: 16),
+                        label: const Text('自动匹配品牌'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => widget.onPickSvgForLogo(index),
+                        icon: const Icon(Icons.upload_file, size: 16),
+                        label: const Text('选择 SVG'),
+                      ),
+                      TextButton.icon(
+                        onPressed: widget.onAddLogoSearchDir,
+                        icon: const Icon(
+                          Icons.create_new_folder_outlined,
+                          size: 16,
+                        ),
+                        label: const Text('Logo 目录'),
+                      ),
+                    ],
+                  ),
+                  if (widget.logoSearchDirs.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '搜索目录：${widget.logoSearchDirs.join("；")}',
+                      style: textTheme.labelSmall,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  _LabeledSlider(
+                    label: 'Logo 高度',
+                    value: st.elementLogoHeightValue(index).clamp(0.01, 0.12),
+                    min: 0.01,
+                    max: 0.12,
+                    valueLabel: _formatLengthValue(
+                      st.elementLogoHeightValue(index),
+                      'ratio',
+                    ),
+                    onChangeStart: widget.onStyleEditStart,
+                    onChanged: (v) => widget.onStyleChangedCoalesced(
+                      st.updateLogoElement(index, heightValue: v),
+                    ),
+                    onReset: () => widget.onStyleChanged(
+                      st.updateLogoElement(
+                        index,
+                        heightValue: baseline.elementLogoHeightValue(index),
+                      ),
+                    ),
+                  ),
+                  TextField(
+                    controller: _tintController,
+                    decoration: _filledDecoration(
+                      context,
+                      labelText: '单色着色（留空保留原色）',
+                      hintText: '#1F2329',
+                    ),
+                    onChanged: (v) {
+                      final trimmed = v.trim();
+                      if (trimmed.isEmpty || _hexColorPattern.hasMatch(trimmed)) {
+                        widget.onStyleChangedCoalesced(
+                          st.updateLogoElement(index, tint: trimmed),
+                        );
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ] else ...[
+            _EditorSectionCard(
+              title: '分割线',
+              child: TextField(
+                controller: _colorController,
+                decoration: _filledDecoration(
+                  context,
+                  labelText: '分割线颜色',
+                  hintText: '#D0D7DE',
+                ),
+                onChanged: (v) {
+                  if (_hexColorPattern.hasMatch(v.trim())) {
+                    widget.onStyleChangedCoalesced(
+                      st.updateDividerElement(index, color: v),
+                    );
+                  }
+                },
+              ),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _buildZoneAnchorRow(
+    BuildContext context,
+    int index,
+    String kind,
+    String zone,
+    String anchor,
+    StyleEditorState st,
+  ) {
+    return Row(
+      children: [
+        Expanded(
+          child: DropdownButtonFormField<String>(
+            isExpanded: true,
+            initialValue: _zoneLabels.containsKey(zone) ? zone : 'bottom_bar',
+            decoration: _filledDecoration(context, labelText: '区域'),
+            items: [
+              for (final entry in _zoneLabels.entries)
+                DropdownMenuItem(
+                  value: entry.key,
+                  child: Text(entry.value, overflow: TextOverflow.ellipsis),
+                ),
+            ],
             onChanged: (v) {
-              if (_hexColorPattern.hasMatch(v.trim())) {
-                widget.onStyleChangedCoalesced(
-                  st.updateDividerElement(index, color: v),
-                );
+              if (v == null) return;
+              if (kind == 'text') {
+                widget.onStyleChanged(st.updateTextElement(index, zone: v));
+              } else if (kind == 'logo') {
+                widget.onStyleChanged(st.updateLogoElement(index, zone: v));
+              } else {
+                widget.onStyleChanged(st.updateDividerElement(index, zone: v));
               }
             },
           ),
-        ],
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: DropdownButtonFormField<String>(
+            isExpanded: true,
+            initialValue: _anchorLabels.containsKey(anchor) ? anchor : 'center',
+            decoration: _filledDecoration(context, labelText: '锚点'),
+            items: [
+              for (final entry in _anchorLabels.entries)
+                DropdownMenuItem(
+                  value: entry.key,
+                  child: Text(entry.value, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (v) {
+              if (v == null) return;
+              if (kind == 'text') {
+                widget.onStyleChanged(st.updateTextElement(index, anchor: v));
+              } else if (kind == 'logo') {
+                widget.onStyleChanged(st.updateLogoElement(index, anchor: v));
+              } else {
+                widget.onStyleChanged(st.updateDividerElement(index, anchor: v));
+              }
+            },
+          ),
+        ),
       ],
     );
   }
@@ -1037,6 +1119,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
     Map<String, dynamic> el,
     StyleEditorState st,
     StyleEditorState baseline,
+    String zone,
+    String anchor,
+    String offsetLabel,
   ) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
@@ -1053,191 +1138,256 @@ class _InspectorPanelState extends State<InspectorPanel> {
     final rawTemplate = (el['template'] as String?) ?? '';
     final dateMatch = _dateTokenPattern.firstMatch(rawTemplate);
     final currentDateToken = dateMatch?.group(0);
-    final shadowPreset = st.elementShadowPreset(index);
-    final autoContrast = st.elementAutoContrast(index);
+    final currentColorHex = (el['color'] as String?) ?? '#1F2329';
+    final currentColor = _parseHexColor(currentColorHex);
+    final readabilityStyle = st.elementReadabilityStyle(index);
+    final contrastMode = st.elementContrastMode(index);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (currentDateToken != null) ...[
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            initialValue: _dateFormatOptions.any((o) => o.$1 == currentDateToken)
-                ? currentDateToken
-                : '__custom__',
-            decoration: const InputDecoration(
-              labelText: '日期格式',
-              isDense: true,
-              border: OutlineInputBorder(),
+          _EditorSectionCard(
+            title: '内容',
+            child: DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: _dateFormatOptions.any((o) => o.$1 == currentDateToken)
+                  ? currentDateToken
+                  : '__custom__',
+              decoration: _filledDecoration(context, labelText: '日期格式'),
+              items: [
+                for (final opt in _dateFormatOptions)
+                  DropdownMenuItem(
+                    value: opt.$1,
+                    child: Text(
+                      '${_formatDateSample(opt.$1, widget.photoMetadata?.date)}  (${opt.$2})',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                if (!_dateFormatOptions.any((o) => o.$1 == currentDateToken))
+                  DropdownMenuItem(
+                    value: '__custom__',
+                    child: Text(
+                      '自定义 ($currentDateToken)',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (v) {
+                if (v == null || v == '__custom__') return;
+                final next = st.applyDateFormat(index, v);
+                final nextTemplate =
+                    (next.elementAt(index)?['template'] as String?) ?? v;
+                _templateController.value = TextEditingValue(
+                  text: nextTemplate,
+                  selection: TextSelection.collapsed(
+                    offset: nextTemplate.length,
+                  ),
+                );
+                widget.onStyleChanged(next);
+              },
             ),
-            items: [
-              for (final opt in _dateFormatOptions)
-                DropdownMenuItem(
-                  value: opt.$1,
-                  child: Text(
-                    '${_formatDateSample(opt.$1, widget.photoMetadata?.date)}  (${opt.$2})',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              if (!_dateFormatOptions.any((o) => o.$1 == currentDateToken))
-                DropdownMenuItem(
-                  value: '__custom__',
-                  child: Text(
-                    '自定义 ($currentDateToken)',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-            onChanged: (v) {
-              if (v == null || v == '__custom__') return;
-              final next = st.applyDateFormat(index, v);
-              final nextTemplate =
-                  (next.elementAt(index)?['template'] as String?) ?? v;
-              _templateController.value = TextEditingValue(
-                text: nextTemplate,
-                selection: TextSelection.collapsed(offset: nextTemplate.length),
-              );
-              widget.onStyleChanged(next);
-            },
           ),
           const SizedBox(height: 10),
         ],
-        Text(
-          '快捷位置',
-          style: textTheme.labelSmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final pos in _quickPositionOptions)
-              ActionChip(
-                visualDensity: VisualDensity.compact,
-                label: Text(pos.$2, style: const TextStyle(fontSize: 12)),
-                onPressed: () =>
-                    widget.onStyleChanged(st.applyQuickPosition(index, pos.$1)),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(4),
-                onTap: () => _openFontPickerDialog(
-                  context,
-                  index,
-                  currentFont,
-                  uniqueFonts,
-                  st,
-                ),
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: '字体',
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                    suffixIcon: Icon(Icons.search, size: 18),
+        _EditorSectionCard(
+          title: '排版',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _openFontPickerDialog(
+                        context,
+                        index,
+                        currentFont,
+                        uniqueFonts,
+                        st,
+                      ),
+                      child: InputDecorator(
+                        decoration: _filledDecoration(
+                          context,
+                          labelText: '字体',
+                          suffixIcon: const Icon(Icons.search, size: 18),
+                        ),
+                        child: Text(
+                          _fontDisplayName(currentFont),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
+                      ),
+                    ),
                   ),
-                  child: Text(
-                    _fontDisplayName(currentFont),
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: '选择本地字体文件（TTF / OTF）',
+                    child: Material(
+                      color: colorScheme.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        side: BorderSide(color: colorScheme.outlineVariant),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => widget.onPickFontForText(index),
+                        child: const SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: Icon(Icons.font_download_outlined, size: 18),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            IconButton.outlined(
-              tooltip: '选择本地字体文件（TTF / OTF）',
-              onPressed: () => widget.onPickFontForText(index),
-              icon: const Icon(Icons.font_download_outlined, size: 18),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        _LabeledSlider(
-          label: '字号',
-          value: st.elementFontSizeValue(index).clamp(0.008, 0.08),
-          min: 0.008,
-          max: 0.08,
-          valueLabel: _formatLengthValue(
-            st.elementFontSizeValue(index),
-            'ratio',
-          ),
-          onChangeStart: widget.onStyleEditStart,
-          onChanged: (v) => widget.onStyleChangedCoalesced(
-            st.updateTextElement(index, fontSizeValue: v),
-          ),
-          onReset: () => widget.onStyleChanged(
-            st.updateTextElement(
-              index,
-              fontSizeValue: baseline.elementFontSizeValue(index),
-            ),
-          ),
-        ),
-        _LabeledSlider(
-          label: '字距',
-          value: st.elementLetterSpacingValue(index).clamp(0.0, 0.015),
-          min: 0.0,
-          max: 0.015,
-          valueLabel: _formatLengthValue(
-            st.elementLetterSpacingValue(index),
-            'ratio',
-          ),
-          onChangeStart: widget.onStyleEditStart,
-          onChanged: (v) => widget.onStyleChangedCoalesced(
-            st.updateTextElement(index, letterSpacingValue: v),
-          ),
-          onReset: () => widget.onStyleChanged(
-            st.updateTextElement(
-              index,
-              letterSpacingValue: baseline.elementLetterSpacingValue(index),
-            ),
-          ),
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: DropdownButtonFormField<int>(
-                isExpanded: true,
-                initialValue:
-                    const [300, 400, 500, 600, 700].contains(el['font_weight'])
-                    ? el['font_weight'] as int
-                    : 400,
-                decoration: const InputDecoration(
-                  labelText: '字重',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 300, child: Text('细体 (300)')),
-                  DropdownMenuItem(value: 400, child: Text('常规 (400)')),
-                  DropdownMenuItem(value: 500, child: Text('中等 (500)')),
-                  DropdownMenuItem(value: 600, child: Text('半粗 (600)')),
-                  DropdownMenuItem(value: 700, child: Text('粗体 (700)')),
                 ],
-                onChanged: (v) {
-                  if (v != null) {
-                    widget.onStyleChanged(
-                      st.updateTextElement(index, fontWeight: v),
-                    );
-                  }
-                },
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      isExpanded: true,
+                      initialValue:
+                          const [300, 400, 500, 600, 700].contains(
+                            el['font_weight'],
+                          )
+                          ? el['font_weight'] as int
+                          : 400,
+                      decoration: _filledDecoration(context, labelText: '字重'),
+                      items: const [
+                        DropdownMenuItem(value: 300, child: Text('细体 (300)')),
+                        DropdownMenuItem(value: 400, child: Text('常规 (400)')),
+                        DropdownMenuItem(value: 500, child: Text('中等 (500)')),
+                        DropdownMenuItem(value: 600, child: Text('半粗 (600)')),
+                        DropdownMenuItem(value: 700, child: Text('粗体 (700)')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          widget.onStyleChanged(
+                            st.updateTextElement(index, fontWeight: v),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    style: ButtonStyle(
+                      visualDensity: VisualDensity.compact,
+                      padding: WidgetStateProperty.all(
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      ),
+                      shape: WidgetStateProperty.all(
+                        RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                    segments: const [
+                      ButtonSegment(
+                        value: 'left',
+                        tooltip: '左对齐',
+                        icon: Icon(Icons.format_align_left, size: 16),
+                      ),
+                      ButtonSegment(
+                        value: 'center',
+                        tooltip: '居中',
+                        icon: Icon(Icons.format_align_center, size: 16),
+                      ),
+                      ButtonSegment(
+                        value: 'right',
+                        tooltip: '右对齐',
+                        icon: Icon(Icons.format_align_right, size: 16),
+                      ),
+                    ],
+                    selected: {
+                      const ['left', 'center', 'right'].contains(align)
+                          ? align
+                          : 'left',
+                    },
+                    onSelectionChanged: (sel) {
+                      if (sel.isNotEmpty) {
+                        widget.onStyleChanged(
+                          st.updateTextElement(index, align: sel.first),
+                        );
+                      }
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _LabeledSlider(
+                label: '字号',
+                value: st.elementFontSizeValue(index).clamp(0.008, 0.08),
+                min: 0.008,
+                max: 0.08,
+                valueLabel: _formatLengthValue(
+                  st.elementFontSizeValue(index),
+                  'ratio',
+                ),
+                onChangeStart: widget.onStyleEditStart,
+                onChanged: (v) => widget.onStyleChangedCoalesced(
+                  st.updateTextElement(index, fontSizeValue: v),
+                ),
+                onReset: () => widget.onStyleChanged(
+                  st.updateTextElement(
+                    index,
+                    fontSizeValue: baseline.elementFontSizeValue(index),
+                  ),
+                ),
+              ),
+              _LabeledSlider(
+                label: '字距',
+                value: st.elementLetterSpacingValue(index).clamp(0.0, 0.015),
+                min: 0.0,
+                max: 0.015,
+                valueLabel: _formatLengthValue(
+                  st.elementLetterSpacingValue(index),
+                  'ratio',
+                ),
+                onChangeStart: widget.onStyleEditStart,
+                onChanged: (v) => widget.onStyleChangedCoalesced(
+                  st.updateTextElement(index, letterSpacingValue: v),
+                ),
+                onReset: () => widget.onStyleChanged(
+                  st.updateTextElement(
+                    index,
+                    letterSpacingValue: baseline.elementLetterSpacingValue(
+                      index,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        _EditorSectionCard(
+          title: '外观与可读性',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
                 controller: _colorController,
-                decoration: const InputDecoration(
+                decoration: _filledDecoration(
+                  context,
                   labelText: '文字颜色',
-                  hintText: '#1F2329',
-                  isDense: true,
-                  border: OutlineInputBorder(),
+                  hintText: '#FAF8F5E6',
+                  prefixIcon: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Container(
+                      width: 16,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: currentColor,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: colorScheme.outlineVariant),
+                      ),
+                    ),
+                  ),
                 ),
                 onChanged: (v) {
                   if (_hexColorPattern.hasMatch(v.trim())) {
@@ -1247,72 +1397,115 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   }
                 },
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        _ColorSwatches(
-          colors: _textSwatches,
-          selectedHex: (el['color'] as String?) ?? '#1F2329',
-          onPick: (hex) {
-            _colorController.text = hex;
-            widget.onStyleChanged(st.updateTextElement(index, color: hex));
-          },
-        ),
-        const SizedBox(height: 8),
-        SwitchListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('自动适应亮暗背景'),
-          subtitle: const Text('亮背景自动切深色字，暗背景保持浅色字'),
-          value: autoContrast,
-          onChanged: (v) => widget.onStyleChanged(
-            st.updateTextElement(index, autoContrast: v),
+              const SizedBox(height: 8),
+              _ColorSwatches(
+                colors: _textSwatches,
+                selectedHex: currentColorHex,
+                onPick: (hex) {
+                  _colorController.text = hex;
+                  widget.onStyleChanged(st.updateTextElement(index, color: hex));
+                },
+              ),
+              const SizedBox(height: 12),
+              Text(
+                '可读性保护',
+                style: textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final opt in _readabilityOptions)
+                    ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(opt.$2, style: const TextStyle(fontSize: 12)),
+                      selected: readabilityStyle == opt.$1,
+                      onSelected: (_) => widget.onStyleChanged(
+                        st.updateTextElement(index, readabilityStyle: opt.$1),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '亮暗自动反色',
+                style: textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              SegmentedButton<String>(
+                showSelectedIcon: false,
+                style: ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  shape: WidgetStateProperty.all(
+                    RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+                segments: const [
+                  ButtonSegment(value: 'off', label: Text('关闭')),
+                  ButtonSegment(value: 'block', label: Text('整段')),
+                  ButtonSegment(value: 'per_char', label: Text('逐字')),
+                ],
+                selected: {contrastMode},
+                onSelectionChanged: (sel) {
+                  if (sel.isNotEmpty) {
+                    widget.onStyleChanged(
+                      st.updateTextElement(index, contrastMode: sel.first),
+                    );
+                  }
+                },
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          '文字阴影',
-          style: textTheme.labelSmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 4),
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'none', label: Text('无')),
-            ButtonSegment(value: 'soft', label: Text('柔和')),
-            ButtonSegment(value: 'crisp', label: Text('清晰')),
-          ],
-          selected: {shadowPreset},
-          onSelectionChanged: (sel) {
-            if (sel.isNotEmpty) {
-              widget.onStyleChanged(
-                st.updateTextElement(index, shadowPreset: sel.first),
-              );
-            }
-          },
-        ),
-        const SizedBox(height: 8),
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'left', label: Text('左对齐')),
-            ButtonSegment(value: 'center', label: Text('居中')),
-            ButtonSegment(value: 'right', label: Text('右对齐')),
-          ],
-          selected: {
-            const ['left', 'center', 'right'].contains(align) ? align : 'left',
-          },
-          onSelectionChanged: (sel) {
-            if (sel.isNotEmpty) {
-              widget.onStyleChanged(
-                st.updateTextElement(index, align: sel.first),
-              );
-            }
-          },
         ),
         const SizedBox(height: 10),
-        const Divider(height: 12),
+        _EditorSectionCard(
+          title: '位置',
+          trailing: TextButton.icon(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            ),
+            onPressed: () => widget.onResetElementOffset(index),
+            icon: const Icon(Icons.center_focus_strong, size: 14),
+            label: const Text('归零', style: TextStyle(fontSize: 12)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final pos in _quickPositionOptions)
+                    ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(pos.$2, style: const TextStyle(fontSize: 12)),
+                      onPressed: () => widget.onStyleChanged(
+                        st.applyQuickPosition(index, pos.$1),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _buildZoneAnchorRow(context, index, 'text', zone, anchor, st),
+              const SizedBox(height: 6),
+              Text(
+                '偏移 $offsetLabel · 可在预览图上直接拖拽',
+                style: textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           childrenPadding: const EdgeInsets.only(bottom: 8),
@@ -1330,11 +1523,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             TextField(
               controller: _templateController,
               maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: '模板源码',
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
+              decoration: _filledDecoration(context, labelText: '模板源码'),
               onChanged: (v) => widget.onStyleChangedCoalesced(
                 st.updateTextElement(index, template: v),
               ),
@@ -1567,7 +1756,7 @@ class _ColorSwatches extends StatelessWidget {
                 width: 22,
                 height: 22,
                 decoration: BoxDecoration(
-                  color: Color(int.parse('FF${hex.substring(1)}', radix: 16)),
+                  color: _parseHexColor(hex),
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: normalized == hex.toUpperCase()
@@ -1715,6 +1904,54 @@ class _FontPickerDialogState extends State<_FontPickerDialog> {
           child: const Text('取消'),
         ),
       ],
+    );
+  }
+}
+
+class _EditorSectionCard extends StatelessWidget {
+  const _EditorSectionCard({
+    required this.title,
+    required this.child,
+    this.trailing,
+  });
+
+  final String title;
+  final Widget child;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.55),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                title,
+                style: textTheme.labelLarge?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              ?trailing,
+            ],
+          ),
+          const SizedBox(height: 8),
+          child,
+        ],
+      ),
     );
   }
 }

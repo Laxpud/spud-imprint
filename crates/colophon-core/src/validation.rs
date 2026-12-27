@@ -347,6 +347,16 @@ fn collect_style_issues(issues: &mut Vec<ValidationIssue>, style: &StyleBody, pr
                     check_non_negative(issues, &ep("shadow.blur_radius"), &shadow.blur_radius);
                     check_color(issues, &ep("shadow.color"), &shadow.color, true);
                 }
+                if let Some(backdrop) = &el.backdrop {
+                    check_non_negative(issues, &ep("backdrop.padding_x"), &backdrop.padding_x);
+                    check_non_negative(issues, &ep("backdrop.padding_y"), &backdrop.padding_y);
+                    check_non_negative(issues, &ep("backdrop.blur_radius"), &backdrop.blur_radius);
+                    check_color(issues, &ep("backdrop.color"), &backdrop.color, true);
+                }
+                if let Some(stroke) = &el.stroke {
+                    check_non_negative(issues, &ep("stroke.width"), &stroke.width);
+                    check_color(issues, &ep("stroke.color"), &stroke.color, true);
+                }
                 if el.missing_field_policy == MissingFieldPolicy::Omit && el.template.is_empty() {
                     issues.push(ValidationIssue::new(ep("template"), "must not be empty"));
                 }
@@ -496,6 +506,14 @@ fn check_non_print_physical_units(
                     check(issues, ep("shadow.offset_x"), &shadow.offset_x);
                     check(issues, ep("shadow.offset_y"), &shadow.offset_y);
                     check(issues, ep("shadow.blur_radius"), &shadow.blur_radius);
+                }
+                if let Some(backdrop) = &el.backdrop {
+                    check(issues, ep("backdrop.padding_x"), &backdrop.padding_x);
+                    check(issues, ep("backdrop.padding_y"), &backdrop.padding_y);
+                    check(issues, ep("backdrop.blur_radius"), &backdrop.blur_radius);
+                }
+                if let Some(stroke) = &el.stroke {
+                    check(issues, ep("stroke.width"), &stroke.width);
                 }
             }
             ElementConfig::Logo(el) => {

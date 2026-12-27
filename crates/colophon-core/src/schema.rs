@@ -761,6 +761,66 @@ pub struct TextShadowConfig {
     pub color: Color,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextContrastMode {
+    Off,
+    Block,
+    PerChar,
+}
+
+impl Default for TextContrastMode {
+    fn default() -> Self {
+        Self::Off
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextBackdropConfig {
+    #[serde(default = "default_backdrop_padding_x")]
+    pub padding_x: Length,
+    #[serde(default = "default_backdrop_padding_y")]
+    pub padding_y: Length,
+    #[serde(default = "default_backdrop_blur_radius")]
+    pub blur_radius: Length,
+    #[serde(default = "default_backdrop_color")]
+    pub color: Color,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextStrokeConfig {
+    #[serde(default = "default_stroke_width")]
+    pub width: Length,
+    #[serde(default = "default_stroke_color")]
+    pub color: Color,
+}
+
+fn default_backdrop_padding_x() -> Length {
+    Length::ratio(0.024)
+}
+
+fn default_backdrop_padding_y() -> Length {
+    Length::ratio(0.012)
+}
+
+fn default_backdrop_blur_radius() -> Length {
+    Length::ratio(0.022)
+}
+
+fn default_backdrop_color() -> Color {
+    Color::new("#00000073")
+}
+
+fn default_stroke_width() -> Length {
+    Length::ratio(0.0012)
+}
+
+fn default_stroke_color() -> Color {
+    Color::new("#000000B8")
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextElement {
@@ -790,6 +850,25 @@ pub struct TextElement {
     pub shadow: Option<TextShadowConfig>,
     #[serde(default)]
     pub auto_contrast: bool,
+    #[serde(default)]
+    pub contrast_mode: TextContrastMode,
+    #[serde(default)]
+    pub backdrop: Option<TextBackdropConfig>,
+    #[serde(default)]
+    pub stroke: Option<TextStrokeConfig>,
+}
+
+impl TextElement {
+    /// Resolve the effective contrast mode, preserving legacy `auto_contrast = true`.
+    pub fn effective_contrast_mode(&self) -> TextContrastMode {
+        if self.contrast_mode != TextContrastMode::Off {
+            self.contrast_mode
+        } else if self.auto_contrast {
+            TextContrastMode::Block
+        } else {
+            TextContrastMode::Off
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

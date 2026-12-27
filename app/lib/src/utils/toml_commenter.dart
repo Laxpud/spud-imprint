@@ -111,7 +111,8 @@ List<String> _buildElementComments(StyleEditorState style, int index) {
   final kind = el['kind'] as String?;
   if (kind == 'text') {
     final comments = <String>[
-      '# 文字元素：auto_contrast = true 时亮背景自动切深色字、暗背景保持浅色字',
+      '# 文字可读性：backdrop = 羽化暗晕（推荐用于明暗交界）；stroke = 清晰描边',
+      '# 自动反色：contrast_mode 支持 "off"（关）、"block"（整段）、"per_char"（逐字）',
     ];
     final template = (el['template'] as String?) ?? '';
     if (template.contains('{date')) {

@@ -41,8 +41,9 @@ pub use schema::{
     LengthUnit, LogoElement, LogoFallback, MetaConfig, MetadataConfig, MissingFieldPolicy,
     Offset2D, OriginalTarget, PaddingConfig, PhotoConfig, PhotoFit, PhotoShadowConfig,
     PrintTarget, ProfileBody, ProfileDocument, ProfileRef, Rgba, SchemaError, SocialTarget,
-    SolidBackground, StyleBody, StyleDocument, StyleRef, TargetConfig, TextAlign, TextElement,
-    TextShadowConfig, VideoTarget, SCHEMA_VERSION,
+    SolidBackground, StyleBody, StyleDocument, StyleRef, TargetConfig, TextAlign,
+    TextBackdropConfig, TextContrastMode, TextElement, TextShadowConfig, TextStrokeConfig,
+    VideoTarget, SCHEMA_VERSION,
 };
 pub use validation::{
     validate_document, validate_pair, validate_profile, validate_style, ValidationError,

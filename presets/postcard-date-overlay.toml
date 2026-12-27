@@ -45,7 +45,8 @@ color = "#FAF8F5E6"
 align = "center"
 line_height = 1.3
 letter_spacing = { unit = "ratio", value = 0.0025 }
-auto_contrast = true
+auto_contrast = false
+contrast_mode = "off"
 
 [elements.offset]
 x = { unit = "ratio", value = 0.0 }
@@ -53,6 +54,12 @@ y = { unit = "ratio", value = -0.095 }
 
 [elements.shadow]
 offset_x = { unit = "ratio", value = 0.0 }
-offset_y = { unit = "ratio", value = 0.0015 }
-blur_radius = { unit = "ratio", value = 0.0045 }
-color = "#00000080"
+offset_y = { unit = "ratio", value = 0.0012 }
+blur_radius = { unit = "ratio", value = 0.0035 }
+color = "#00000066"
+
+[elements.backdrop]
+padding_x = { unit = "ratio", value = 0.024 }
+padding_y = { unit = "ratio", value = 0.012 }
+blur_radius = { unit = "ratio", value = 0.022 }
+color = "#00000073"

@@ -555,6 +555,14 @@ fn scale_style_px_lengths(style: &StyleBody, scale: f64) -> StyleBody {
                     shadow.offset_y = scale_len(shadow.offset_y);
                     shadow.blur_radius = scale_len(shadow.blur_radius);
                 }
+                if let Some(backdrop) = &mut el.backdrop {
+                    backdrop.padding_x = scale_len(backdrop.padding_x);
+                    backdrop.padding_y = scale_len(backdrop.padding_y);
+                    backdrop.blur_radius = scale_len(backdrop.blur_radius);
+                }
+                if let Some(stroke) = &mut el.stroke {
+                    stroke.width = scale_len(stroke.width);
+                }
             }
             ElementConfig::Logo(el) => {
                 el.offset.x = scale_len(el.offset.x);

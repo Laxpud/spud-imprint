@@ -612,6 +612,7 @@ fn feathered_backdrop_outline_and_per_char_contrast_handle_split_background() {
         el.contrast_mode = TextContrastMode::Off;
         el.stroke = Some(TextStrokeConfig {
             width: Length::ratio(0.0015),
+            blur_radius: Length::px(0.0),
             color: Color::new("#000000B8"),
         });
     }
@@ -642,5 +643,52 @@ fn feathered_backdrop_outline_and_per_char_contrast_handle_split_background() {
     assert!(
         dark_outline > 50,
         "expected dark outline pixels on white canvas, got {dark_outline}"
+    );
+
+    // 4. Glyph-contour halo feathers around strokes tightly without staining distant white sky.
+    let mut halo_style = base_style.clone();
+    if let ElementConfig::Text(ref mut el) = halo_style.elements[0] {
+        el.backdrop = None;
+        el.shadow = None;
+        el.contrast_mode = TextContrastMode::Off;
+        el.stroke = Some(TextStrokeConfig {
+            width: Length::ratio(0.0018),
+            blur_radius: Length::ratio(0.0055),
+            color: Color::new("#000000A6"),
+        });
+    }
+    let mut halo_canvas = RgbaImage::from_pixel(
+        layout.canvas_width,
+        layout.canvas_height,
+        Rgba([255, 255, 255, 255]),
+    );
+    let (_, halo_boxes) = render_elements_rgba_with_bounds(
+        &mut halo_canvas,
+        &halo_style,
+        &layout,
+        &meta,
+        &BTreeMap::new(),
+        &[],
+    )
+    .expect("render glyph halo");
+    let hr = halo_boxes[0].rect;
+    let mut halo_dark = 0usize;
+    for y in hr.y as u32..(hr.y as u32 + hr.height) {
+        for x in hr.x as u32..(hr.x as u32 + hr.width) {
+            let p = halo_canvas.get_pixel(x, y);
+            if p[0] < 200 && p[1] < 200 && p[2] < 200 {
+                halo_dark += 1;
+            }
+        }
+    }
+    assert!(
+        halo_dark > 50,
+        "expected contour halo pixels hugging glyphs on white canvas, got {halo_dark}"
+    );
+    let above_y = (hr.y - 35).max(0) as u32;
+    let above_px = halo_canvas.get_pixel((hr.x + hr.width as i32 / 2) as u32, above_y);
+    assert!(
+        above_px[0] > 250 && above_px[1] > 250 && above_px[2] > 250,
+        "expected clean white sky above glyph halo, got {above_px:?}"
     );
 }

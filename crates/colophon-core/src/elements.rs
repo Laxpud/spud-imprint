@@ -503,19 +503,51 @@ fn render_text_element(
         );
     }
 
-    // 3. Subtle circular-dilated outline stroke for high-contrast boundaries.
+    // 3. Subtle circular-dilated outline stroke or feathered glyph-contour halo.
     if let Some(stroke) = &el.stroke {
         let sc = parse_color(&stroke.color)?;
         let radius_f = length_to_px(&stroke.width, short_edge, dpi).max(0.0) as f32;
-        if sc.a > 0 && radius_f >= 0.35 {
-            let (stroke_surface, pad) = build_stroke_surface(&text_surface, radius_f, sc);
-            composite_source_over(
-                canvas,
-                &stroke_surface,
-                origin_x - pad as i32,
-                origin_y - pad as i32,
-                1.0,
-            );
+        let blur_px = length_to_px(&stroke.blur_radius, short_edge, dpi).max(0.0) as f32;
+        if sc.a > 0 && (radius_f >= 0.35 || blur_px > 0.25) {
+            let (stroke_surface, pad) = if radius_f >= 0.35 {
+                build_stroke_surface(&text_surface, radius_f, sc)
+            } else {
+                let mut tinted = RgbaImage::new(surf_w, surf_h);
+                for (px, py, pixel) in text_surface.enumerate_pixels() {
+                    if pixel[3] == 0 {
+                        continue;
+                    }
+                    let a = ((pixel[3] as u16 * sc.a as u16 + 127) / 255) as u8;
+                    tinted.put_pixel(px, py, Rgba([sc.r, sc.g, sc.b, a]));
+                }
+                (tinted, 0)
+            };
+
+            if blur_px > 0.25 {
+                let blur_pad = (blur_px * 2.5).ceil() as u32 + 2;
+                let mut padded = RgbaImage::new(
+                    stroke_surface.width().saturating_add(blur_pad * 2),
+                    stroke_surface.height().saturating_add(blur_pad * 2),
+                );
+                composite_source_over(&mut padded, &stroke_surface, blur_pad as i32, blur_pad as i32, 1.0);
+                let blurred = fast_gaussian_blur_rgba(&padded, blur_px);
+                let total_pad = pad.saturating_add(blur_pad) as i32;
+                composite_source_over(
+                    canvas,
+                    &blurred,
+                    origin_x - total_pad,
+                    origin_y - total_pad,
+                    1.0,
+                );
+            } else {
+                composite_source_over(
+                    canvas,
+                    &stroke_surface,
+                    origin_x - pad as i32,
+                    origin_y - pad as i32,
+                    1.0,
+                );
+            }
         }
     }
 

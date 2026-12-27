@@ -355,6 +355,7 @@ fn collect_style_issues(issues: &mut Vec<ValidationIssue>, style: &StyleBody, pr
                 }
                 if let Some(stroke) = &el.stroke {
                     check_non_negative(issues, &ep("stroke.width"), &stroke.width);
+                    check_non_negative(issues, &ep("stroke.blur_radius"), &stroke.blur_radius);
                     check_color(issues, &ep("stroke.color"), &stroke.color, true);
                 }
                 if el.missing_field_policy == MissingFieldPolicy::Omit && el.template.is_empty() {
@@ -514,6 +515,7 @@ fn check_non_print_physical_units(
                 }
                 if let Some(stroke) = &el.stroke {
                     check(issues, ep("stroke.width"), &stroke.width);
+                    check(issues, ep("stroke.blur_radius"), &stroke.blur_radius);
                 }
             }
             ElementConfig::Logo(el) => {

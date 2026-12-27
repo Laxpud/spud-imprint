@@ -562,6 +562,7 @@ fn scale_style_px_lengths(style: &StyleBody, scale: f64) -> StyleBody {
                 }
                 if let Some(stroke) = &mut el.stroke {
                     stroke.width = scale_len(stroke.width);
+                    stroke.blur_radius = scale_len(stroke.blur_radius);
                 }
             }
             ElementConfig::Logo(el) => {

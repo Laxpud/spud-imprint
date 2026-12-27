@@ -793,6 +793,8 @@ pub struct TextBackdropConfig {
 pub struct TextStrokeConfig {
     #[serde(default = "default_stroke_width")]
     pub width: Length,
+    #[serde(default = "default_zero_px")]
+    pub blur_radius: Length,
     #[serde(default = "default_stroke_color")]
     pub color: Color,
 }

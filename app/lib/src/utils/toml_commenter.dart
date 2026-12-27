@@ -111,7 +111,7 @@ List<String> _buildElementComments(StyleEditorState style, int index) {
   final kind = el['kind'] as String?;
   if (kind == 'text') {
     final comments = <String>[
-      '# 文字可读性：backdrop = 羽化暗晕（推荐用于明暗交界）；stroke = 清晰描边',
+      '# 文字可读性：stroke+blur_radius = 轮廓暗晕；backdrop = 胶囊羽化暗晕；stroke = 清晰描边',
       '# 自动反色：contrast_mode 支持 "off"（关）、"block"（整段）、"per_char"（逐字）',
     ];
     final template = (el['template'] as String?) ?? '';

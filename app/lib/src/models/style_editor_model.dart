@@ -335,7 +335,12 @@ class StyleEditorState {
   String elementReadabilityStyle(int index) {
     final el = elementAt(index);
     if (el?['backdrop'] is Map<String, dynamic>) return 'scrim';
-    if (el?['stroke'] is Map<String, dynamic>) return 'outline';
+    final stroke = el?['stroke'];
+    if (stroke is Map<String, dynamic>) {
+      final blur = _asMap(stroke['blur_radius']);
+      final blurVal = (blur['value'] as num?)?.toDouble() ?? 0.0;
+      return blurVal > 0.0005 ? 'glyph_halo' : 'outline';
+    }
     if (el?['shadow'] is Map<String, dynamic>) return 'soft';
     return 'none';
   }
@@ -435,10 +440,20 @@ class StyleEditorState {
             'color': '#00000066',
           };
           break;
+        case 'glyph_halo':
+          el.remove('backdrop');
+          el.remove('shadow');
+          el['stroke'] = {
+            'width': {'unit': 'ratio', 'value': 0.0018},
+            'blur_radius': {'unit': 'ratio', 'value': 0.0055},
+            'color': '#000000A6',
+          };
+          break;
         case 'outline':
           el.remove('backdrop');
           el['stroke'] = {
             'width': {'unit': 'ratio', 'value': 0.0012},
+            'blur_radius': {'unit': 'px', 'value': 0.0},
             'color': '#000000B8',
           };
           el['shadow'] = {

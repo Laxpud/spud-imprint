@@ -181,5 +181,32 @@ fn render_and_run_commands_export_expected_outputs() {
     assert!(output_dir.join("sample_social-2048-srgb.jpeg").is_file());
     assert!(output_dir.join("sample_video-4k-16x9.png").is_file());
 
+    let custom_out = temp_dir.join("custom_vars.jpeg");
+    let custom_render = Command::new(colophon_bin())
+        .args([
+            "render",
+            "--input",
+            fixture.to_str().unwrap(),
+            "--output",
+            custom_out.to_str().unwrap(),
+            "--style",
+            "gallery-bottom-bar",
+            "--profile",
+            "social-2048-srgb",
+            "--set",
+            "title=Hello Colophon",
+            "--logos-dir",
+            temp_dir.to_str().unwrap(),
+            "--overwrite",
+        ])
+        .output()
+        .expect("run render with custom vars");
+    assert!(
+        custom_render.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&custom_render.stderr)
+    );
+    assert!(custom_out.is_file());
+
     let _ = fs::remove_dir_all(temp_dir);
 }

@@ -417,7 +417,7 @@ fn build_rounded_rect_path(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<tin
     pb.finish()
 }
 
-fn composite_source_over(
+pub(crate) fn composite_source_over(
     dst: &mut RgbaImage,
     src: &RgbaImage,
     offset_x: i32,

@@ -1,0 +1,685 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use cosmic_text::{
+    Align, Attrs, Buffer, Color as CosmicColor, Family, FontSystem, Metrics, Shaping, SwashCache,
+    SwashContent, Weight, Wrap,
+};
+use image::{Rgba, RgbaImage};
+use resvg::tiny_skia::{Pixmap as ResvgPixmap, Transform as ResvgTransform};
+use resvg::usvg::{Options as UsvgOptions, Tree as UsvgTree};
+use thiserror::Error;
+
+use crate::geometry::{LayoutWarning, Rect, ResolvedLayout, WarningCode};
+use crate::imaging::{composite_source_over, fast_gaussian_blur_rgba};
+use crate::metadata::PhotoMetadata;
+use crate::schema::{
+    Anchor, Color, DividerElement, DividerOrientation, ElementConfig, LayoutZone, Length,
+    LogoElement, LogoFallback, MissingFieldPolicy, StyleBody, TextAlign, TextElement,
+};
+
+#[derive(Debug, Error)]
+pub enum ElementsError {
+    #[error("invalid color: {0}")]
+    Color(String),
+    #[error("failed to load font '{path}': {message}")]
+    FontLoad { path: String, message: String },
+    #[error("logo not found for source '{logo_source}'")]
+    LogoNotFound { logo_source: String },
+    #[error("failed to parse SVG logo '{path}': {message}")]
+    SvgParse { path: String, message: String },
+    #[error("failed to allocate element surface ({width}x{height})")]
+    SurfaceAllocation { width: u32, height: u32 },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InterpolatedTemplate {
+    pub text: String,
+    pub missing_fields: Vec<String>,
+}
+
+/// Interpolate EXIF and `{custom.<key>}` placeholders inside a text template.
+/// With `MissingFieldPolicy::Omit`, missing fields and adjacent dangling labels/separators are removed.
+pub fn interpolate_template(
+    template: &str,
+    metadata: &PhotoMetadata,
+    custom_vars: &BTreeMap<String, String>,
+    policy: MissingFieldPolicy,
+    placeholder: &str,
+) -> InterpolatedTemplate {
+    let mut missing_fields = Vec::new();
+    let mut out_lines = Vec::new();
+
+    for raw_line in template.split('\n') {
+        let mut rendered = String::with_capacity(raw_line.len());
+        let mut had_missing = false;
+        let mut cursor = 0usize;
+
+        while let Some(rel_open) = raw_line[cursor..].find('{') {
+            let open = cursor + rel_open;
+            rendered.push_str(&raw_line[cursor..open]);
+            let Some(rel_close) = raw_line[open + 1..].find('}') else {
+                rendered.push_str(&raw_line[open..]);
+                cursor = raw_line.len();
+                break;
+            };
+            let close = open + 1 + rel_close;
+            let key = raw_line[open + 1..close].trim();
+            cursor = close + 1;
+
+            if let Some(value) = lookup_field(key, metadata, custom_vars) {
+                rendered.push_str(value);
+            } else {
+                missing_fields.push(key.to_string());
+                had_missing = true;
+                match policy {
+                    MissingFieldPolicy::Omit => {
+                        strip_dangling_prefix(&mut rendered, key);
+                    }
+                    MissingFieldPolicy::Placeholder => {
+                        rendered.push_str(placeholder);
+                    }
+                }
+            }
+        }
+        rendered.push_str(&raw_line[cursor..]);
+
+        let final_line = if policy == MissingFieldPolicy::Omit && had_missing {
+            clean_omitted_line(&rendered)
+        } else {
+            rendered.trim_end().to_string()
+        };
+
+        if policy == MissingFieldPolicy::Omit {
+            if !final_line.is_empty() {
+                out_lines.push(final_line);
+            }
+        } else {
+            out_lines.push(final_line);
+        }
+    }
+
+    missing_fields.dedup();
+    InterpolatedTemplate {
+        text: out_lines.join("\n"),
+        missing_fields,
+    }
+}
+
+/// Render all configured `[[elements]]` (text, SVG logo, divider) directly onto the canvas.
+pub fn render_elements_rgba(
+    canvas: &mut RgbaImage,
+    style: &StyleBody,
+    layout: &ResolvedLayout,
+    metadata: &PhotoMetadata,
+    custom_vars: &BTreeMap<String, String>,
+    logo_search_dirs: &[PathBuf],
+) -> Result<Vec<LayoutWarning>, ElementsError> {
+    if style.elements.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let short_edge = layout.canvas_width.min(layout.canvas_height) as f64;
+    let dpi = layout.target_dpi;
+    let mut warnings = Vec::new();
+    let mut font_system: Option<FontSystem> = None;
+    let mut swash_cache = SwashCache::new();
+
+    for element in &style.elements {
+        match element {
+            ElementConfig::Text(el) => {
+                let fs = font_system.get_or_insert_with(FontSystem::new);
+                let w = render_text_element(
+                    canvas,
+                    el,
+                    layout,
+                    metadata,
+                    custom_vars,
+                    short_edge,
+                    dpi,
+                    fs,
+                    &mut swash_cache,
+                )?;
+                warnings.extend(w);
+            }
+            ElementConfig::Logo(el) => {
+                let w = render_logo_element(
+                    canvas,
+                    el,
+                    layout,
+                    metadata,
+                    short_edge,
+                    dpi,
+                    logo_search_dirs,
+                )?;
+                warnings.extend(w);
+            }
+            ElementConfig::Divider(el) => {
+                render_divider_element(canvas, el, layout, short_edge, dpi)?;
+            }
+        }
+    }
+
+    Ok(warnings)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_text_element(
+    canvas: &mut RgbaImage,
+    el: &TextElement,
+    layout: &ResolvedLayout,
+    metadata: &PhotoMetadata,
+    custom_vars: &BTreeMap<String, String>,
+    short_edge: f64,
+    dpi: Option<f64>,
+    font_system: &mut FontSystem,
+    swash_cache: &mut SwashCache,
+) -> Result<Vec<LayoutWarning>, ElementsError> {
+    let mut warnings = Vec::new();
+    let interpolated = interpolate_template(
+        &el.template,
+        metadata,
+        custom_vars,
+        el.missing_field_policy,
+        &el.placeholder,
+    );
+
+    if !interpolated.missing_fields.is_empty() {
+        let joined = interpolated.missing_fields.join(", ");
+        warnings.push(LayoutWarning {
+            code: WarningCode::MissingExifFields {
+                element_id: el.id.clone(),
+                fields: interpolated.missing_fields,
+            },
+            message: format!("missing template field(s): {joined}"),
+        });
+    }
+
+    if interpolated.text.trim().is_empty() {
+        return Ok(warnings);
+    }
+
+    let font_size_px = length_to_px(&el.font_size, short_edge, dpi).max(1.0) as f32;
+    let line_height_px = (font_size_px * el.line_height as f32).max(1.0);
+    let letter_spacing_px = length_to_px(&el.letter_spacing, short_edge, dpi) as f32;
+    let color = parse_color(&el.color)?;
+
+    let loaded_family_name = resolve_font_family(font_system, &el.font_family)?;
+    let lower_family = el.font_family.to_ascii_lowercase();
+    let family = match loaded_family_name.as_deref() {
+        Some(name) => Family::Name(name),
+        None => match lower_family.as_str() {
+            "sans-serif" | "sans" => Family::SansSerif,
+            "serif" => Family::Serif,
+            "monospace" | "mono" => Family::Monospace,
+            _ => Family::Name(el.font_family.as_str()),
+        },
+    };
+
+    let attrs = Attrs::new()
+        .family(family)
+        .weight(Weight(el.font_weight))
+        .color(CosmicColor::rgba(color.r, color.g, color.b, color.a));
+
+    let attrs = if letter_spacing_px.abs() > 0.01 {
+        attrs.letter_spacing(letter_spacing_px)
+    } else {
+        attrs
+    };
+
+    let align = match el.align {
+        TextAlign::Left => Align::Left,
+        TextAlign::Center => Align::Center,
+        TextAlign::Right => Align::Right,
+    };
+
+    let mut buffer = Buffer::new(font_system, Metrics::new(font_size_px, line_height_px));
+    let max_width = (layout.canvas_width as f32).max(font_size_px * 4.0);
+    buffer.set_wrap(Wrap::None);
+    buffer.set_size(Some(max_width), None);
+    buffer.set_text(&interpolated.text, &attrs, Shaping::Advanced, Some(align));
+    buffer.shape_until_scroll(font_system, false);
+
+    // Measure actual line widths to size a tight surface so right/center alignment stays exact.
+    let mut content_w = 0.0f32;
+    let mut line_count = 0usize;
+    for run in buffer.layout_runs() {
+        content_w = content_w.max(run.line_w);
+        line_count += 1;
+    }
+    if content_w <= 0.5 || line_count == 0 {
+        return Ok(warnings);
+    }
+
+    let pad_x = (font_size_px * 0.15).ceil() as i32;
+    let pad_y = (font_size_px * 0.15).ceil() as i32;
+    let surf_w = (content_w.ceil() as i32 + pad_x * 2).max(1) as u32;
+    let surf_h = ((line_count as f32 * line_height_px).ceil() as i32 + pad_y * 2).max(1) as u32;
+
+    // Re-shape inside the tight buffer width so multi-line alignment matches the text block box.
+    buffer.set_size(Some(content_w.ceil().max(1.0)), Some(surf_h as f32));
+    buffer.set_text(&interpolated.text, &attrs, Shaping::Advanced, Some(align));
+    buffer.shape_until_scroll(font_system, false);
+
+    let mut text_surface = RgbaImage::new(surf_w, surf_h);
+    buffer.draw(font_system, swash_cache, CosmicColor::rgba(color.r, color.g, color.b, color.a), |x, y, w, h, glyph_color| {
+        let _ = (w, h);
+        let dx = x + pad_x;
+        let dy = y + pad_y;
+        if dx < 0 || dy < 0 || dx >= surf_w as i32 || dy >= surf_h as i32 {
+            return;
+        }
+        let sa = glyph_color.a() as f32 / 255.0;
+        if sa <= 0.0 {
+            return;
+        }
+        let dp = text_surface.get_pixel_mut(dx as u32, dy as u32);
+        let da = dp[3] as f32 / 255.0;
+        let out_a = sa + da * (1.0 - sa);
+        if out_a <= 0.0 {
+            return;
+        }
+        let src_rgb = [glyph_color.r(), glyph_color.g(), glyph_color.b()];
+        for c in 0..3 {
+            let blended = (src_rgb[c] as f32 * sa + dp[c] as f32 * da * (1.0 - sa)) / out_a;
+            dp[c] = blended.round().clamp(0.0, 255.0) as u8;
+        }
+        dp[3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+    });
+
+    // If a custom rasterized color glyph was requested directly via swash cache, ensure unused warning stays clean.
+    let _ = SwashContent::Mask;
+
+    let zone_rect = zone_rect_for(layout, el.zone);
+    let off_x = length_to_px(&el.offset.x, short_edge, dpi).round() as i32;
+    let off_y = length_to_px(&el.offset.y, short_edge, dpi).round() as i32;
+    let (origin_x, origin_y) =
+        compute_anchor_origin(zone_rect, el.anchor, surf_w, surf_h, off_x, off_y);
+
+    if let Some(shadow) = &el.shadow {
+        let sc = parse_color(&shadow.color)?;
+        let s_off_x = length_to_px(&shadow.offset_x, short_edge, dpi).round() as i32;
+        let s_off_y = length_to_px(&shadow.offset_y, short_edge, dpi).round() as i32;
+        let blur_px = length_to_px(&shadow.blur_radius, short_edge, dpi) as f32;
+        let pad = (blur_px * 3.0).ceil() as u32 + 2;
+
+        let mut shadow_surface = RgbaImage::new(surf_w + pad * 2, surf_h + pad * 2);
+        for (px, py, pixel) in text_surface.enumerate_pixels() {
+            if pixel[3] == 0 {
+                continue;
+            }
+            let a = ((pixel[3] as u16 * sc.a as u16 + 127) / 255) as u8;
+            shadow_surface.put_pixel(px + pad, py + pad, Rgba([sc.r, sc.g, sc.b, a]));
+        }
+        if blur_px > 0.25 {
+            shadow_surface = fast_gaussian_blur_rgba(&shadow_surface, blur_px);
+        }
+        composite_source_over(
+            canvas,
+            &shadow_surface,
+            origin_x + s_off_x - pad as i32,
+            origin_y + s_off_y - pad as i32,
+            1.0,
+        );
+    }
+
+    composite_source_over(canvas, &text_surface, origin_x, origin_y, 1.0);
+    Ok(warnings)
+}
+
+fn render_logo_element(
+    canvas: &mut RgbaImage,
+    el: &LogoElement,
+    layout: &ResolvedLayout,
+    metadata: &PhotoMetadata,
+    short_edge: f64,
+    dpi: Option<f64>,
+    logo_search_dirs: &[PathBuf],
+) -> Result<Vec<LayoutWarning>, ElementsError> {
+    let mut warnings = Vec::new();
+    let logo_path = find_logo_path(&el.source, metadata, logo_search_dirs);
+    let Some(path) = logo_path else {
+        match el.fallback {
+            LogoFallback::Omit => {
+                warnings.push(LayoutWarning {
+                    code: WarningCode::LogoNotFound {
+                        element_id: el.id.clone(),
+                        source: el.source.clone(),
+                    },
+                    message: format!("logo SVG not found for source '{}'", el.source),
+                });
+                return Ok(warnings);
+            }
+            LogoFallback::Error => {
+                return Err(ElementsError::LogoNotFound {
+                    logo_source: el.source.clone(),
+                });
+            }
+        }
+    };
+
+    let svg_bytes = fs::read(&path).map_err(|e| ElementsError::SvgParse {
+        path: path.display().to_string(),
+        message: e.to_string(),
+    })?;
+    let options = UsvgOptions::default();
+    let resolvers = resvg::usvg::Resolvers::default();
+    let tree = UsvgTree::from_data(&svg_bytes, &options, &resolvers).map_err(|e| {
+        ElementsError::SvgParse {
+            path: path.display().to_string(),
+            message: e.to_string(),
+        }
+    })?;
+
+    let svg_size = tree.size();
+    let target_h = length_to_px(&el.height, short_edge, dpi).round().max(1.0) as u32;
+    let scale = if svg_size.height() > 0.0 {
+        target_h as f32 / svg_size.height()
+    } else {
+        1.0
+    };
+    let target_w = (svg_size.width() * scale).round().max(1.0) as u32;
+
+    let mut pixmap = ResvgPixmap::new(target_w, target_h).ok_or(
+        ElementsError::SurfaceAllocation {
+            width: target_w,
+            height: target_h,
+        },
+    )?;
+    let transform = ResvgTransform::from_scale(scale, scale);
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
+
+    let tint = match &el.tint {
+        Some(c) => Some(parse_color(c)?),
+        None => None,
+    };
+
+    let mut out = vec![0u8; (target_w * target_h * 4) as usize];
+    for (src, dst) in pixmap.data().chunks_exact(4).zip(out.chunks_exact_mut(4)) {
+        let a = src[3];
+        if a == 0 {
+            continue;
+        }
+        if let Some(t) = tint {
+            let scaled_a = ((a as u16 * t.a as u16 + 127) / 255) as u8;
+            dst[0] = t.r;
+            dst[1] = t.g;
+            dst[2] = t.b;
+            dst[3] = scaled_a;
+        } else {
+            let af = 255.0 / a as f32;
+            dst[0] = (src[0] as f32 * af).round().clamp(0.0, 255.0) as u8;
+            dst[1] = (src[1] as f32 * af).round().clamp(0.0, 255.0) as u8;
+            dst[2] = (src[2] as f32 * af).round().clamp(0.0, 255.0) as u8;
+            dst[3] = a;
+        }
+    }
+
+    let logo_img = RgbaImage::from_raw(target_w, target_h, out).ok_or(
+        ElementsError::SurfaceAllocation {
+            width: target_w,
+            height: target_h,
+        },
+    )?;
+
+    let zone_rect = zone_rect_for(layout, el.zone);
+    let off_x = length_to_px(&el.offset.x, short_edge, dpi).round() as i32;
+    let off_y = length_to_px(&el.offset.y, short_edge, dpi).round() as i32;
+    let (origin_x, origin_y) =
+        compute_anchor_origin(zone_rect, el.anchor, target_w, target_h, off_x, off_y);
+    composite_source_over(canvas, &logo_img, origin_x, origin_y, 1.0);
+    Ok(warnings)
+}
+
+fn render_divider_element(
+    canvas: &mut RgbaImage,
+    el: &DividerElement,
+    layout: &ResolvedLayout,
+    short_edge: f64,
+    dpi: Option<f64>,
+) -> Result<(), ElementsError> {
+    let color = parse_color(&el.color)?;
+    let len_px = length_to_px(&el.length, short_edge, dpi).round().max(1.0) as u32;
+    let thick_px = length_to_px(&el.thickness, short_edge, dpi).round().max(1.0) as u32;
+    let (w, h) = match el.orientation {
+        DividerOrientation::Vertical => (thick_px, len_px),
+        DividerOrientation::Horizontal => (len_px, thick_px),
+    };
+
+    let divider = RgbaImage::from_pixel(w, h, Rgba([color.r, color.g, color.b, color.a]));
+    let zone_rect = zone_rect_for(layout, el.zone);
+    let off_x = length_to_px(&el.offset.x, short_edge, dpi).round() as i32;
+    let off_y = length_to_px(&el.offset.y, short_edge, dpi).round() as i32;
+    let (origin_x, origin_y) = compute_anchor_origin(zone_rect, el.anchor, w, h, off_x, off_y);
+    composite_source_over(canvas, &divider, origin_x, origin_y, 1.0);
+    Ok(())
+}
+
+fn resolve_font_family(
+    font_system: &mut FontSystem,
+    font_family: &str,
+) -> Result<Option<String>, ElementsError> {
+    let path = Path::new(font_family);
+    if !path.is_file() {
+        return Ok(None);
+    }
+
+    let before_count = font_system.db().faces().count();
+    font_system
+        .db_mut()
+        .load_font_file(path)
+        .map_err(|e| ElementsError::FontLoad {
+            path: path.display().to_string(),
+            message: e.to_string(),
+        })?;
+    let name = font_system
+        .db()
+        .faces()
+        .skip(before_count)
+        .next()
+        .or_else(|| font_system.db().faces().last())
+        .and_then(|face| face.families.first())
+        .map(|(name, _)| name.clone());
+    Ok(name)
+}
+
+fn find_logo_path(
+    source: &str,
+    metadata: &PhotoMetadata,
+    search_dirs: &[PathBuf],
+) -> Option<PathBuf> {
+    if source == "auto_exif_make" {
+        let make = metadata.make.as_deref()?;
+        let brand = normalize_brand_slug(make);
+        if brand.is_empty() {
+            return None;
+        }
+        let filename = format!("{brand}.svg");
+        for dir in search_dirs {
+            let candidate = dir.join(&filename);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        let default_candidate = Path::new("assets/logos").join(&filename);
+        if default_candidate.is_file() {
+            return Some(default_candidate);
+        }
+        return None;
+    }
+
+    let direct = Path::new(source);
+    if direct.is_file() {
+        return Some(direct.to_path_buf());
+    }
+    let with_ext = if direct.extension().is_none() {
+        format!("{source}.svg")
+    } else {
+        source.to_string()
+    };
+    for dir in search_dirs {
+        let candidate = dir.join(&with_ext);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    let default_candidate = Path::new("assets/logos").join(&with_ext);
+    if default_candidate.is_file() {
+        return Some(default_candidate);
+    }
+    None
+}
+
+fn normalize_brand_slug(make: &str) -> String {
+    let lower = make.to_ascii_lowercase();
+    for (needle, slug) in [
+        ("hasselblad", "hasselblad"),
+        ("fujifilm", "fujifilm"),
+        ("fuji", "fujifilm"),
+        ("panasonic", "panasonic"),
+        ("lumix", "panasonic"),
+        ("olympus", "olympus"),
+        ("om digital", "om-system"),
+        ("canon", "canon"),
+        ("nikon", "nikon"),
+        ("sony", "sony"),
+        ("leica", "leica"),
+        ("ricoh", "ricoh"),
+        ("pentax", "pentax"),
+        ("sigma", "sigma"),
+        ("apple", "apple"),
+        ("huawei", "huawei"),
+        ("xiaomi", "xiaomi"),
+        ("dji", "dji"),
+    ] {
+        if lower.contains(needle) {
+            return slug.to_string();
+        }
+    }
+    lower
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect()
+}
+
+fn zone_rect_for(layout: &ResolvedLayout, zone: LayoutZone) -> Rect {
+    match zone {
+        LayoutZone::BottomBar => layout.bottom_bar,
+        LayoutZone::TopBar => layout.top_bar,
+        LayoutZone::LeftBar => layout.left_bar,
+        LayoutZone::RightBar => layout.right_bar,
+        LayoutZone::Canvas => Rect {
+            x: 0,
+            y: 0,
+            width: layout.canvas_width,
+            height: layout.canvas_height,
+        },
+    }
+}
+
+fn compute_anchor_origin(
+    zone: Rect,
+    anchor: Anchor,
+    elem_w: u32,
+    elem_h: u32,
+    offset_x: i32,
+    offset_y: i32,
+) -> (i32, i32) {
+    let zw = zone.width as i32;
+    let zh = zone.height as i32;
+    let ew = elem_w as i32;
+    let eh = elem_h as i32;
+
+    let x = match anchor {
+        Anchor::TopLeft | Anchor::CenterLeft | Anchor::BottomLeft => zone.x,
+        Anchor::TopCenter | Anchor::Center | Anchor::BottomCenter => zone.x + (zw - ew) / 2,
+        Anchor::TopRight | Anchor::CenterRight | Anchor::BottomRight => zone.x + zw - ew,
+    };
+    let y = match anchor {
+        Anchor::TopLeft | Anchor::TopCenter | Anchor::TopRight => zone.y,
+        Anchor::CenterLeft | Anchor::Center | Anchor::CenterRight => zone.y + (zh - eh) / 2,
+        Anchor::BottomLeft | Anchor::BottomCenter | Anchor::BottomRight => zone.y + zh - eh,
+    };
+    (x + offset_x, y + offset_y)
+}
+
+fn lookup_field<'a>(
+    key: &str,
+    metadata: &'a PhotoMetadata,
+    custom_vars: &'a BTreeMap<String, String>,
+) -> Option<&'a str> {
+    if let Some(custom_key) = key.strip_prefix("custom.") {
+        return custom_vars
+            .get(custom_key)
+            .map(String::as_str)
+            .filter(|s| !s.is_empty());
+    }
+    match key {
+        "make" => metadata.make.as_deref(),
+        "model" => metadata.model.as_deref(),
+        "lens" => metadata.lens.as_deref(),
+        "focal_length" => metadata.focal_length.as_deref(),
+        "focal_length_35mm" => metadata.focal_length_35mm.as_deref(),
+        "aperture" => metadata.aperture.as_deref(),
+        "shutter_speed" => metadata.shutter_speed.as_deref(),
+        "iso" => metadata.iso.as_deref(),
+        "date" => metadata.date.as_deref(),
+        "datetime" => metadata.datetime.as_deref(),
+        _ => None,
+    }
+}
+
+fn strip_dangling_prefix(rendered: &mut String, key: &str) {
+    if key == "iso" {
+        let trimmed_len = rendered.trim_end().len();
+        let prefix = &rendered[..trimmed_len];
+        if prefix
+            .get(prefix.len().saturating_sub(3)..)
+            .is_some_and(|tail| tail.eq_ignore_ascii_case("ISO"))
+        {
+            let new_len = trimmed_len - 3;
+            let before = &rendered[..new_len];
+            let at_boundary = before.is_empty()
+                || before.ends_with(|c: char| c.is_whitespace() || c == '·' || c == '|' || c == '/');
+            if at_boundary {
+                rendered.truncate(new_len);
+            }
+        }
+    }
+}
+
+fn clean_omitted_line(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut space_run = 0usize;
+    for ch in line.chars() {
+        if ch.is_whitespace() {
+            space_run += 1;
+            if space_run <= 2 && !out.is_empty() {
+                out.push(' ');
+            }
+        } else {
+            space_run = 0;
+            out.push(ch);
+        }
+    }
+
+    let is_sep = |c: char| matches!(c, '·' | '|' | '/' | '-' | ' ');
+    let trimmed = out.trim_matches(is_sep).to_string();
+    // Collapse repeated middle separators left behind by omitted fields (e.g. "·  ·").
+    let mut result = trimmed;
+    for pair in ["·  ·", "· ·", "|  |", "| |"] {
+        while result.contains(pair) {
+            result = result.replace(pair, if pair.starts_with('·') { "·" } else { "|" });
+        }
+    }
+    result.trim_matches(is_sep).to_string()
+}
+
+fn length_to_px(length: &Length, short_edge: f64, dpi: Option<f64>) -> f64 {
+    length.to_px(short_edge, dpi).unwrap_or(0.0)
+}
+
+fn parse_color(color: &Color) -> Result<crate::schema::Rgba, ElementsError> {
+    color.parse_rgba().map_err(ElementsError::Color)
+}

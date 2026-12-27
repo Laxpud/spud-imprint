@@ -46,11 +46,28 @@ flowchart LR
 | [gui/src/main.tsx](../../gui/src/main.tsx)、[gui/src-tauri/src/lib.rs](../../gui/src-tauri/src/lib.rs) | Tauri 2 + React/TS 最小桌面壳（仅选路径、调用 CLI 与展示日志） |
 | [tests/](../../tests/) | 单元测试与合成 EXIF fixture（覆盖 CLI、配置、校验、画布、元数据、文字与导出） |
 
-## 三、目标架构（Laxpud Colophon，规划中）
+## 三、目标架构与阶段 1 已落地实现（Laxpud Colophon）
 
-> 本节描述阶段 1–3 要落地的目标架构，**当前尚未在源码中实现**。配置契约见 [v2 Schema 规格][spec-v2]，分阶段推进计划见 [路线图][roadmap]。
+> **阶段 1 状态**：纯 Rust 核心库 `colophon-core` 与原生 CLI `colophon-cli` 已在 `crates/` 中落地并完成 21 项单元测试与集成测试；阶段 2 Flutter 跨端界面仍处于规划中。配置契约见 [v2 Schema 规格][spec-v2]，分阶段推进计划见 [路线图][roadmap]。
 
-### 1. 容器与渲染一致性
+### 1. Rust 工作区源码映射（已落地）
+
+| 文件 | 职责 |
+| --- | --- |
+| [Cargo.toml](../../Cargo.toml) | Cargo Workspace 配置，聚合 `colophon-core` 与 `colophon-cli` |
+| [schema.rs](../../crates/colophon-core/src/schema.rs) | v2 配置数据模型（`style` / `profile` / `job`）、TOML/JSON 编解码与严格 `deny_unknown_fields` |
+| [validation.rs](../../crates/colophon-core/src/validation.rs) | 全量聚合校验与跨对象物理单位（`mm`/`pt` 仅限 `print`）规则 |
+| [geometry.rs](../../crates/colophon-core/src/geometry.rs) | `Print` / `Social` / `Video` / `Original` 几何求解器、有效 DPI 与非阻断告警结构 |
+| [presets.rs](../../crates/colophon-core/src/presets.rs) | 内置 4 套输出规格与 3 套专业视觉样式预设及文件引用解析 |
+| [metadata.rs](../../crates/colophon-core/src/metadata.rs) | `kamadak-exif` 读取格式化与 `little_exif` 方向重置/隐私剥离策略 |
+| [color.rs](../../crates/colophon-core/src/color.rs) | `moxcms` 纯 Rust ICC 色彩空间转换（`srgb` / `preserve` / `custom`） |
+| [imaging.rs](../../crates/colophon-core/src/imaging.rs) | EXIF 自动旋转加载、`fast_image_resize` Lanczos3 缩放、可分离高斯模糊、`tiny-skia` 圆角与真 alpha 投影 |
+| [elements.rs](../../crates/colophon-core/src/elements.rs) | 模板插值与缺失省略、`cosmic-text` 多字重排版与文字阴影、`resvg` SVG 品牌 Logo 着色与分割线 |
+| [export.rs](../../crates/colophon-core/src/export.rs) | JPEG / PNG / WEBP / TIFF 导出、JFIF 与 PNG `pHYs` DPI 写入、ICC 嵌入与 JPEG 二分体积限制 |
+| [pipeline.rs](../../crates/colophon-core/src/pipeline.rs) | 单图导出与 `rayon` 并行 `(图片 × 规格)` 批处理编排 |
+| [main.rs](../../crates/colophon-cli/src/main.rs) | 原生 `colophon` CLI（`presets`、`validate`、`inspect-layout`、`render`、`run`） |
+
+### 2. 容器与渲染一致性
 
 目标架构将图像处理、几何求解、排版、色彩管理、EXIF 策略与批量导出全部下沉到纯 Rust 核心库 `colophon-core`，上层同时提供原生 CLI 与 Flutter 全端应用：
 
@@ -78,7 +95,7 @@ flowchart TB
 - **低成本保留 CLI**：`colophon-cli` 是 `colophon-core` 的薄命令行封装，直接编译为原生单文件可执行程序，不再依赖 Python 运行时或 PyInstaller。
 - **零 C/C++ 强依赖倾向**：为降低多端交叉编译阻力，阶段 1 优先评估纯 Rust 组件（如 `fast_image_resize`、`moxcms`、`resvg` + `tiny-skia`、`cosmic-text`、`rayon` 等）。具体 crate 选型以阶段 1 实测结果为准。
 
-### 2. 三层正交处理管线
+### 3. 三层正交处理管线
 
 为避免同一套视觉样式在打印、流媒体分享和视频三个场景下重复维护配置，核心处理模型拆为三个正交层：
 
@@ -90,14 +107,14 @@ flowchart TB
                       - 多元素槽位（文字 / SVG Logo / 分割线） - Original（可选：原像素外扩母版）
 ```
 
-### 3. 多平台分发与 HarmonyOS 退路
+### 4. 多平台分发与 HarmonyOS 退路
 
 - **目标范围**：Windows / macOS / Linux / iOS / Android + HarmonyOS；若移动端或 HarmonyOS 遇到不可逾越的阻塞，可回退至桌面三端。
 - **HarmonyOS 策略**：Rust 官方已将 `aarch64-unknown-linux-ohos` 列为 Tier-2 目标，`colophon-core` 可直接编译为鸿蒙 `.so`。界面层优先依赖 OpenHarmony SIG 维护的 Flutter 适配分支与 DevEco Studio 打包 `.hap`；若适配链出现阻塞，可在不重写 `colophon-core` 的前提下改用 ArkTS + `ohos-rs` 接入同一核心库。
 
 ## 四、关联文档
 
-- 当前任务与阶段 0 清单：[TODO.md](../../TODO.md)
+- 当前任务与阶段 1 清单：[TODO.md](../../TODO.md)
 - 后续里程碑与 Backlog：[roadmap.md](../roadmap.md)
 - v2 配置与输出规格契约：[spec-2026-12-27-config-schema.md][spec-v2]
 - 需求与技术栈讨论原文：[requirement-2026-12-27-redesign-and-phases.md](../discussions/requirement-2026-12-27-redesign-and-phases.md)

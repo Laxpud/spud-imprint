@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -6,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::color::{process_icc_rgba8, ColorError};
+use crate::elements::{render_elements_rgba, ElementsError};
 use crate::export::{encode_image, ExportError};
 use crate::geometry::{solve_layout, GeometryError, LayoutWarning, ResolvedLayout};
 use crate::imaging::{load_photo, render_frame_rgba, ImagingError};
@@ -34,11 +36,20 @@ pub enum PipelineError {
     #[error("{0}")]
     Imaging(#[from] ImagingError),
     #[error("{0}")]
+    Elements(#[from] ElementsError),
+    #[error("{0}")]
     Color(#[from] ColorError),
     #[error("{0}")]
     Export(#[from] ExportError),
     #[error("{0}")]
     Metadata(#[from] MetadataError),
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RenderOptions {
+    pub overwrite: bool,
+    pub custom_vars: BTreeMap<String, String>,
+    pub logo_search_dirs: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -96,7 +107,7 @@ pub fn collect_input_images(input_dir: &Path) -> Result<Vec<PathBuf>, PipelineEr
     Ok(files)
 }
 
-/// Render a single image with the given style and output profile and write the final file.
+/// Render a single image using default render options (no custom vars or extra logo dirs).
 pub fn render_single(
     input_path: &Path,
     output_path: &Path,
@@ -104,13 +115,33 @@ pub fn render_single(
     profile: &ProfileBody,
     overwrite: bool,
 ) -> Result<RenderReport, PipelineError> {
+    render_single_with_options(
+        input_path,
+        output_path,
+        style,
+        profile,
+        &RenderOptions {
+            overwrite,
+            ..RenderOptions::default()
+        },
+    )
+}
+
+/// Render a single image with custom variables and SVG logo search directories.
+pub fn render_single_with_options(
+    input_path: &Path,
+    output_path: &Path,
+    style: &StyleBody,
+    profile: &ProfileBody,
+    options: &RenderOptions,
+) -> Result<RenderReport, PipelineError> {
     validate_pair(style, profile)?;
     if !input_path.is_file() {
         return Err(PipelineError::InputNotFound(input_path.display().to_string()));
     }
 
     let final_output = normalize_output_extension(output_path, profile.export.format.extension());
-    if final_output.exists() && !overwrite {
+    if final_output.exists() && !options.overwrite {
         return Err(PipelineError::OutputExists(final_output.display().to_string()));
     }
 
@@ -130,7 +161,15 @@ pub fn render_single(
         custom_icc,
     )?;
 
-    let rendered = render_frame_rgba(&loaded.image, style, &layout)?;
+    let mut rendered = render_frame_rgba(&loaded.image, style, &layout)?;
+    let element_warnings = render_elements_rgba(
+        &mut rendered,
+        style,
+        &layout,
+        &loaded.metadata,
+        &options.custom_vars,
+        &options.logo_search_dirs,
+    )?;
 
     let (max_size_kb, min_quality) = match &profile.target {
         TargetConfig::Social(s) => (s.max_file_size_kb, s.min_quality),
@@ -170,6 +209,7 @@ pub fn render_single(
     })?;
 
     let mut warnings = layout.warnings.clone();
+    warnings.extend(element_warnings);
     warnings.extend(encoded.warnings);
 
     Ok(RenderReport {
@@ -184,7 +224,7 @@ pub fn render_single(
     })
 }
 
-/// Process all `(input × profile)` tasks in parallel using `rayon`, preserving input order.
+/// Process all `(input × profile)` tasks in parallel using default render options.
 pub fn run_batch(
     inputs: &[PathBuf],
     output_dir: &Path,
@@ -194,10 +234,35 @@ pub fn run_batch(
     overwrite: bool,
     dry_run: bool,
 ) -> Vec<BatchItemResult> {
+    run_batch_with_options(
+        inputs,
+        output_dir,
+        style,
+        profiles,
+        filename_template,
+        &RenderOptions {
+            overwrite,
+            ..RenderOptions::default()
+        },
+        dry_run,
+    )
+}
+
+/// Process all `(input × profile)` tasks in parallel using `rayon`, preserving input order.
+pub fn run_batch_with_options(
+    inputs: &[PathBuf],
+    output_dir: &Path,
+    style: &StyleBody,
+    profiles: &[(String, ProfileBody)],
+    filename_template: &str,
+    options: &RenderOptions,
+    dry_run: bool,
+) -> Vec<BatchItemResult> {
     let mut tasks = Vec::with_capacity(inputs.len() * profiles.len());
     for input in inputs {
         for (profile_id, profile) in profiles {
-            let output = planned_output_path(input, output_dir, profile_id, profile, filename_template);
+            let output =
+                planned_output_path(input, output_dir, profile_id, profile, filename_template);
             tasks.push((input.clone(), profile_id.clone(), profile.clone(), output));
         }
     }
@@ -220,7 +285,7 @@ pub fn run_batch(
     tasks
         .into_par_iter()
         .map(|(source, profile_id, profile, output)| {
-            match render_single(&source, &output, style, &profile, overwrite) {
+            match render_single_with_options(&source, &output, style, &profile, options) {
                 Ok(mut report) => {
                     report.profile_id = profile_id.clone();
                     BatchItemResult {

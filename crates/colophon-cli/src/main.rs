@@ -1,11 +1,12 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use colophon_core::{
-    collect_input_images, load_document_from_path, render_single, resolve_profile, resolve_style,
-    run_batch, solve_layout, validate_document, validate_pair, ConfigDocument, ProfileBody,
-    ProfileRef, StyleRef,
+    collect_input_images, load_document_from_path, render_single_with_options, resolve_profile,
+    resolve_style, run_batch_with_options, solve_layout, validate_document, validate_pair,
+    ConfigDocument, ProfileBody, ProfileRef, RenderOptions, StyleRef,
 };
 
 #[derive(Debug, Parser)]
@@ -66,6 +67,12 @@ enum Commands {
         /// Profile preset name or path to a v2 profile config file.
         #[arg(long)]
         profile: String,
+        /// Custom template variable (KEY=VALUE, repeatable) for {custom.KEY} placeholders.
+        #[arg(long = "set")]
+        custom_vars: Vec<String>,
+        /// Directory to search for SVG brand logos (repeatable).
+        #[arg(long = "logos-dir")]
+        logo_dirs: Vec<PathBuf>,
         /// Overwrite existing output file.
         #[arg(long)]
         overwrite: bool,
@@ -93,6 +100,12 @@ enum Commands {
         /// Output filename template (supports {stem}, {profile}, {ext}).
         #[arg(long)]
         filename_template: Option<String>,
+        /// Custom template variable (KEY=VALUE, repeatable) for {custom.KEY} placeholders.
+        #[arg(long = "set")]
+        custom_vars: Vec<String>,
+        /// Directory to search for SVG brand logos (repeatable).
+        #[arg(long = "logos-dir")]
+        logo_dirs: Vec<PathBuf>,
         /// List planned outputs without writing files.
         #[arg(long)]
         dry_run: bool,
@@ -123,9 +136,11 @@ fn main() -> ExitCode {
             output,
             style,
             profile,
+            custom_vars,
+            logo_dirs,
             overwrite,
             json,
-        } => run_render(input, output, style, profile, overwrite, json),
+        } => run_render(input, output, style, profile, custom_vars, logo_dirs, overwrite, json),
         Commands::Run {
             job,
             input,
@@ -133,6 +148,8 @@ fn main() -> ExitCode {
             style,
             profiles,
             filename_template,
+            custom_vars,
+            logo_dirs,
             dry_run,
             overwrite,
         } => run_batch_cmd(
@@ -142,6 +159,8 @@ fn main() -> ExitCode {
             style,
             profiles,
             filename_template,
+            custom_vars,
+            logo_dirs,
             dry_run,
             overwrite,
         ),
@@ -297,14 +316,25 @@ fn run_inspect_layout(
     ExitCode::SUCCESS
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_render(
     input: PathBuf,
     output: PathBuf,
     style_name: String,
     profile_name: String,
+    custom_var_args: Vec<String>,
+    logo_dirs: Vec<PathBuf>,
     overwrite: bool,
     as_json: bool,
 ) -> ExitCode {
+    let custom_vars = match parse_custom_vars(&custom_var_args) {
+        Ok(map) => map,
+        Err(err) => {
+            eprintln!("Config error: {err}");
+            return ExitCode::from(2);
+        }
+    };
+
     let style = match resolve_style(&StyleRef::NameOrPath(style_name)) {
         Ok(s) => s,
         Err(err) => {
@@ -324,7 +354,13 @@ fn run_render(
         return ExitCode::from(2);
     }
 
-    let report = match render_single(&input, &output, &style, &profile, overwrite) {
+    let options = RenderOptions {
+        overwrite,
+        custom_vars,
+        logo_search_dirs: logo_dirs,
+    };
+
+    let report = match render_single_with_options(&input, &output, &style, &profile, &options) {
         Ok(r) => r,
         Err(err) => {
             eprintln!("ERR {}: {err}", input.display());
@@ -366,9 +402,19 @@ fn run_batch_cmd(
     style_arg: Option<String>,
     profile_args: Vec<String>,
     filename_template_arg: Option<String>,
+    custom_var_args: Vec<String>,
+    logo_dirs: Vec<PathBuf>,
     dry_run: bool,
     overwrite_arg: bool,
 ) -> ExitCode {
+    let custom_vars = match parse_custom_vars(&custom_var_args) {
+        Ok(map) => map,
+        Err(err) => {
+            eprintln!("Config error: {err}");
+            return ExitCode::from(2);
+        }
+    };
+
     let (input_path, output_dir, style, profiles, filename_template, overwrite) =
         if let Some(path) = job_path {
             let doc = match load_document_from_path(&path) {
@@ -478,19 +524,30 @@ fn run_batch_cmd(
         return ExitCode::SUCCESS;
     }
 
-    let results = run_batch(
+    let options = RenderOptions {
+        overwrite,
+        custom_vars,
+        logo_search_dirs: logo_dirs,
+    };
+
+    let results = run_batch_with_options(
         &inputs,
         &output_dir,
         &style,
         &profiles,
         &filename_template,
-        overwrite,
+        &options,
         dry_run,
     );
 
     if dry_run {
         for item in &results {
-            println!("DRY {} [{}] -> {}", item.source.display(), item.profile_id, item.output.display());
+            println!(
+                "DRY {} [{}] -> {}",
+                item.source.display(),
+                item.profile_id,
+                item.output.display()
+            );
         }
         println!("Done. {} planned, 0 written.", results.len());
         return ExitCode::SUCCESS;
@@ -534,6 +591,21 @@ fn run_batch_cmd(
     } else {
         ExitCode::SUCCESS
     }
+}
+
+fn parse_custom_vars(args: &[String]) -> Result<BTreeMap<String, String>, String> {
+    let mut map = BTreeMap::new();
+    for entry in args {
+        let Some((key, value)) = entry.split_once('=') else {
+            return Err(format!("invalid --set value '{entry}': expected KEY=VALUE"));
+        };
+        let key = key.trim();
+        if key.is_empty() {
+            return Err(format!("invalid --set value '{entry}': key must not be empty"));
+        }
+        map.insert(key.to_string(), value.to_string());
+    }
+    Ok(map)
 }
 
 fn profile_label(profile_ref: &ProfileRef, profile: &ProfileBody, idx: usize) -> String {

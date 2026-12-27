@@ -42,6 +42,14 @@ pub enum WarningCode {
         actual_kb: u32,
         min_quality: u8,
     },
+    MissingExifFields {
+        element_id: Option<String>,
+        fields: Vec<String>,
+    },
+    LogoNotFound {
+        element_id: Option<String>,
+        source: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

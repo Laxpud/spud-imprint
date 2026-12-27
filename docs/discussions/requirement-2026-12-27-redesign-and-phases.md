@@ -1,8 +1,8 @@
 # 需求重塑、技术栈重构与分段推进讨论
 
-- **状态**：已部分转入正式规格与路线图（阶段 0 的配置契约与目标架构已转入 [v2 Schema 规格](../specs/spec-2026-12-27-config-schema.md) 与 [架构说明](../architecture.md)，阶段 1–3 路线已移入 [路线图](../roadmap.md)）
+- **状态**：已部分转入正式规格与路线图（阶段 0 的配置契约与目标架构已转入 [v2 Schema 规格](../specs/spec-2026-12-27-config-schema.md) 与 [架构说明](../tech/architecture.md)，阶段 1–3 路线已移入 [路线图](../roadmap.md)）
 - **日期**：2026-12-27
-- **关联文档**：[品牌与命名设计讨论](design-2026-12-27-brand-identity.md) · [v2 Schema 规格](../specs/spec-2026-12-27-config-schema.md) · [架构说明](../architecture.md) · [路线图](../roadmap.md) · [当前任务](../../TODO.md)
+- **关联文档**：[品牌与命名设计讨论](design-2026-12-27-brand-identity.md) · [v2 Schema 规格](../specs/spec-2026-12-27-config-schema.md) · [架构说明](../tech/architecture.md) · [路线图](../roadmap.md) · [当前任务](../../TODO.md)
 
 > **边界说明**：本文档只沉淀已达成的方向共识、初步设计提案与待决问题，**保存草案不等于授权实施**。仓库当前实际运行的实现仍以 `src/spud_imprint/`（Python CLI）与 `gui/`（Tauri 2 原型）为准；下方“设计提案”和“分段推进节奏”待后续逐阶段确认并转为正式 spec 或实施计划后再落地。
 
@@ -81,7 +81,7 @@
 
 | 阶段 | 核心目标 | 建议交付结果 |
 | --- | --- | --- |
-| 阶段 0：冻结旧原型与定义契约 | 保留现有 Python + Tauri 原型历史，统一新模型与环境 | 为旧原型打里程碑 tag（如 `v0.1.0-python-prototype`）；更新 [架构说明](../architecture.md)；定稿语言无关的新配置 Schema；准备本机 Rust 与 Flutter 开发环境 |
+| 阶段 0：冻结旧原型与定义契约 | 保留现有 Python + Tauri 原型历史，统一新模型与环境 | 为旧原型打里程碑 tag（如 `v0.1.0-python-prototype`）；更新 [架构说明](../tech/architecture.md)；定稿语言无关的新配置 Schema；准备本机 Rust 与 Flutter 开发环境 |
 | 阶段 1：Rust 核心库 + 原生 CLI | 先在无 GUI 状态下验证画质、色彩、对齐与排版 | 搭建 Cargo Workspace（核心库与原生 CLI）；按 **打印 → 流媒体 → 视频** 优先级打通导出管线与 2–3 套专业相框模板（含不对称底栏、SVG Logo 与多组文字）；用真实样张完成 CLI 验证 |
 | 阶段 2：Flutter 桌面工作台（Windows 优先） | 让核心与界面联调，形成日常可用桌面版 | 通过 `flutter_rust_bridge` 接入缩略图实时预览、输出像素与打印有效 DPI 提示、文案/Logo 编辑及带进度与取消的批量导出 |
 | 阶段 3：多端扩展 | 把已稳定的工作台推广至其余目标平台 | 依次扩展至 macOS / Linux 桌面、iOS / Android 移动端（适配竖屏与系统相册读写），最后接入 HarmonyOS NEXT 构建链路 |
@@ -91,4 +91,4 @@
 1. **新配置 Schema 格式与兼容策略**：继续使用 TOML 还是同时兼容 JSON；是否需要为现有 `examples/config.example.toml` 与 `templates/*.toml` 提供迁移工具或兼容读取。
 2. **相机品牌 SVG Logo 来源与边界**：Logo 资源的收集方式、版权与开源分发合规性，以及是否允许用户导入自定义 SVG。
 3. **默认字体分发策略**：当前仓库内置的 `assets/fonts/NotoSerifSC-VF.ttf` 体积较大，后续是优先调用系统字体、附带轻量字体，还是支持按需下载字体包。
-4. **阶段 0 启动时机**：何时执行旧原型打 tag、更新 [架构说明](../architecture.md)，以及调整 [TODO.md](../../TODO.md) 的当前里程碑。
+4. **阶段 0 启动时机**：何时执行旧原型打 tag、更新 [架构说明](../tech/architecture.md)，以及调整 [TODO.md](../../TODO.md) 的当前里程碑。

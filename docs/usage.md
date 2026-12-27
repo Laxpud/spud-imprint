@@ -1,146 +1,14 @@
-# 使用指南
+# 使用说明
 
-本文档说明如何在本地安装、运行和验证 Spud Imprint。
+适用范围：Python CLI 原型（`v0.1.0-python-prototype` / `e4fe2c7`）。开始前请先按 [README](../README.md) 完成本地环境准备。
 
-## 安装开发环境
+日常建议将个人配置与待测照片放在被 Git 忽略的 `local/` 目录中（例如 `local/real-tests/input/`、`local/real-tests/output/` 与 `local/config.toml`），不要直接修改 `examples/config.example.toml`。
 
-推荐使用 `uv`：
+## 批量处理目录
 
-```powershell
-uv venv
-uv pip install -e .
-```
+准备：包含支持格式图片的输入目录（如 `local/real-tests/input/`），以及配置文件（可复制 `examples/config.example.toml` 到 `local/config.toml`）。
 
-也可以使用 Python 自带的 `venv`：
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .
-```
-
-安装完成后，可以通过模块方式运行：
-
-```powershell
-python -m spud_imprint --help
-```
-
-如果当前 Python 环境的 Scripts 目录在 `PATH` 中，也可以直接运行：
-
-```powershell
-spud-imprint --help
-```
-
-## 准备输入和输出目录
-
-普通本地使用建议把照片放在：
-
-```text
-local/real-tests/input/
-```
-
-输出结果会写入：
-
-```text
-local/real-tests/output/
-```
-
-`local/` 是本地专用目录，已经被 Git 忽略。这里适合放真实照片、手动测试结果和临时实验文件。
-
-## 运行批处理
-
-使用示例配置处理本地真实照片：
-
-```powershell
-python -m spud_imprint batch `
-  --input .\local\real-tests\input `
-  --output .\local\real-tests\output `
-  --config .\examples\config.example.toml
-```
-
-命令会做这些事：
-
-1. 扫描输入目录中的图片文件。
-2. 读取照片和 EXIF 元数据。
-3. 创建统一比例的画布。
-4. 添加模糊背景、照片圆角、阴影和文本。
-5. 把结果导出到输出目录。
-
-如果想先确认会处理哪些图片但不写入文件，可以使用 dry-run：
-
-```powershell
-python -m spud_imprint batch `
-  --input .\local\real-tests\input `
-  --output .\local\real-tests\output `
-  --config .\examples\config.example.toml `
-  --dry-run
-```
-
-需要查看更多路径信息时添加 `--verbose`：
-
-```powershell
-python -m spud_imprint batch `
-  --input .\local\real-tests\input `
-  --output .\local\real-tests\output `
-  --config .\examples\config.example.toml `
-  --dry-run `
-  --verbose
-```
-
-## 生成单张预览图
-
-`preview` 命令只处理一张图片，适合快速检查当前配置或未来 GUI 调用同一套渲染流程：
-
-```powershell
-python -m spud_imprint preview `
-  --input .\local\real-tests\input\P1074931.jpg `
-  --output .\local\preview.jpeg `
-  --config .\examples\config.example.toml
-```
-
-输出路径是目标文件路径。实际后缀会跟随配置中的导出格式，例如 `format = "JPEG"` 时会导出为 `.jpeg`。
-
-当前支持的输入扩展名：
-
-```text
-.jpg
-.jpeg
-.png
-.bmp
-.tiff
-.tif
-```
-
-## 输出文件名
-
-默认配置会给输出文件添加 `_uniform_watermark` 后缀。例如：
-
-```text
-P1074931.jpg
-```
-
-会导出为：
-
-```text
-P1074931_uniform_watermark.jpeg
-```
-
-后缀和导出格式可以在配置文件的 `[batch]` 部分修改。
-
-## 配置文件
-
-默认示例配置在：
-
-```text
-examples/config.example.toml
-```
-
-复制一份到本地目录后再修改更合适，例如：
-
-```text
-local/config.toml
-```
-
-然后运行：
+操作：
 
 ```powershell
 python -m spud_imprint batch `
@@ -149,36 +17,42 @@ python -m spud_imprint batch `
   --config .\local\config.toml
 ```
 
-配置项说明见 [configuration.md](configuration.md)。
+结果：扫描输入目录中的支持图片，按配置生成画布、模糊背景、圆角、阴影与 EXIF 文字并导出到输出目录；默认文件名会追加 `_uniform_watermark` 后缀（例如 `P1074931.jpg` → `P1074931_uniform_watermark.jpeg`）。单图失败时会在终端打印 `ERR` 并继续处理其余图片。
 
-## 使用模板
+### 预演与详情选项
 
-仓库内置模板放在：
+| 选项 | 用途 | 调整后的影响 |
+| --- | --- | --- |
+| `--dry-run` | 执行前查看计划处理的输入与输出路径 | 不写入任何导出文件 |
+| `--verbose` | 显示实际生效的配置、模板与输入输出路径 | 增加终端排查信息 |
 
-```text
-templates/
+## 生成单张预览图
+
+准备：一张输入图片和一份配置或内置模板。
+
+操作：
+
+```powershell
+python -m spud_imprint preview `
+  --input .\local\real-tests\input\P1074931.jpg `
+  --output .\local\preview.jpeg `
+  --config .\examples\config.example.toml
 ```
 
-当前包含：
+结果：使用与 `batch` 相同的渲染流程生成单张图片。输出文件后缀会自动对齐配置中的导出格式（例如 `format = "JPEG"` 时导出 `.jpeg`）。
 
-```text
-classic.toml
-minimal.toml
-poster-16x9.toml
-```
+## 使用模板并覆盖参数
 
-模板只保存常用样式，不建议在模板中写入个人输入输出路径。命令行可以通过 `--template` 使用模板名称：
+准备：从内置模板 `templates/`（`classic`、`minimal`、`poster-16x9`）中选择样式。
+
+操作：单独使用模板，或同时传入 `--config` 覆盖局部字段：
 
 ```powershell
 python -m spud_imprint preview `
   --input .\local\real-tests\input\P1074931.jpg `
   --output .\local\preview.jpeg `
   --template minimal
-```
 
-也可以把模板和配置文件一起使用。加载顺序是：内置默认值、模板、配置文件，所以配置文件会覆盖模板中的同名字段：
-
-```powershell
 python -m spud_imprint batch `
   --input .\local\real-tests\input `
   --output .\local\real-tests\output `
@@ -186,21 +60,19 @@ python -m spud_imprint batch `
   --config .\local\config.toml
 ```
 
-## 校验配置
+结果：配置按“内置默认值 → 模板 → 个人配置文件”顺序生效，同名字段以个人配置文件为准。
 
-只检查配置文件而不处理图片：
+## 校验配置文件
+
+准备：待检查的 TOML 配置文件（或模板名）。
+
+操作：
 
 ```powershell
 python -m spud_imprint validate-config --config .\examples\config.example.toml
 ```
 
-配置合法时会输出：
-
-```text
-Config OK
-```
-
-默认情况下，`validate-config` 只检查配置字段和字体等文件路径，不要求输入目录已经存在。如果希望同时检查输入目录，可以显式传入：
+默认不检查输入目录是否存在；若要一并检查，显式加上 `--input`：
 
 ```powershell
 python -m spud_imprint validate-config `
@@ -208,38 +80,22 @@ python -m spud_imprint validate-config `
   --input .\local\real-tests\input
 ```
 
-查看当前 CLI 版本：
-
-```powershell
-python -m spud_imprint --version
-```
-
-## 运行测试
-
-默认测试命令：
-
-```powershell
-python -m unittest discover -s tests
-```
-
-这些测试使用程序生成的小图片和临时目录，不依赖真实照片。
+结果：合法时输出 `Config OK`（退出码 `0`）；失败时一次性列出字段路径与错误原因（退出码 `2`）。
 
 ## 常见问题
 
-### 找不到字体怎么办
+### 提示找不到字体文件
 
-示例配置使用：
+示例配置使用相对路径 `assets/fonts/NotoSerifSC-VF.ttf`。请在仓库根目录运行命令，或在个人配置里填写可访问的字体绝对路径。
 
-```text
-assets/fonts/NotoSerifSC-VF.ttf
-```
+### 导出文件后缀与 `--output` 指定的不一致
 
-请从仓库根目录运行命令，或者在配置文件中写入可访问的字体路径。
+导出后缀会自动对齐配置的 `batch.format`（如 `JPEG` → `.jpeg`、`PNG` → `.png`、`WEBP` → `.webp`）。如需改变后缀，请修改配置文件中的 `format`。
 
-### 为什么真实照片不进 Git
+### 输入目录里的部分图片没有被处理
 
-真实照片通常较大，EXIF 中也可能包含设备、时间、位置等隐私信息。本项目约定真实照片只放在被 Git 忽略的 `local/` 目录中。
+CLI 仅扫描 `.jpg`、`.jpeg`、`.png`、`.bmp`、`.tiff`、`.tif`。其他扩展名或子目录中的文件会被跳过。
 
-### 什么时候使用 tests/fixtures
+## 进一步阅读
 
-只有小型、脱敏、可自由分发，并且必须参与自动测试的素材，才应该放入 `tests/fixtures/`。
+[CLI 与配置参考](reference.md) · [技术文档](tech/index.md) · [返回 README](../README.md)

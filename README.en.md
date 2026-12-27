@@ -8,10 +8,10 @@ This repository is being modernized from an earlier Pillow script into a reusabl
 
 ## Current Status
 
-- Python image processing core based on Pillow.
-- Batch processing CLI as the first stable interface.
-- Future GUI planned with Tauri and React/TypeScript.
-- Future interactive preview planned with Konva.js or a similar Canvas tool.
+- Python image processing core based on Pillow (frozen at tag `v0.1.0-python-prototype` as the reference baseline).
+- Batch processing CLI as the first stable interface, with a Tauri 2 desktop prototype verified under `gui/`.
+- Next-stage architecture planned as **Laxpud Colophon**: a unified pure-Rust core (library + native CLI) with a cross-platform Flutter UI. See [docs/tech/architecture.md](docs/tech/architecture.md).
+- Phased roadmap: [docs/roadmap.md](docs/roadmap.md).
 
 ## Development Environment
 
@@ -111,7 +111,7 @@ The current Windows CLI portable package is validated with PyInstaller one-dir:
 .\scripts\build-windows.ps1
 ```
 
-The script runs the default tests, builds `dist/spud-imprint-windows-x64/`, and runs a packaged CLI smoke test outside the source tree. See [docs/packaging.md](docs/packaging.md) for details.
+The script runs the default tests, builds `dist/spud-imprint-windows-x64/`, and runs a packaged CLI smoke test outside the source tree. See [docs/tech/packaging.md](docs/tech/packaging.md) for details.
 
 ## GUI Prototype
 
@@ -123,21 +123,21 @@ npm install
 npm run tauri dev
 ```
 
-See [docs/gui-prototype.md](docs/gui-prototype.md) for details.
+See [docs/tech/gui-prototype.md](docs/tech/gui-prototype.md) for details.
 
 ## Development Rules
 
-See [docs/development.md](docs/development.md) for repository conventions.
+See [docs/tech/development.md](docs/tech/development.md) for repository conventions.
 
 More documentation:
 
 - [Project TODO](TODO.md)
 - [Usage guide](docs/usage.md)
-- [Configuration reference](docs/configuration.md)
-- [CLI packaging check](docs/packaging.md)
-- [GUI prototype](docs/gui-prototype.md)
-- [Beginner code walkthrough](docs/code-walkthrough.md)
-- [Architecture notes](docs/architecture.md)
+- [Configuration reference](docs/reference.md)
+- [CLI packaging check](docs/tech/packaging.md)
+- [GUI prototype](docs/tech/gui-prototype.md)
+- [Beginner code walkthrough](docs/tech/code-walkthrough.md)
+- [Architecture notes](docs/tech/architecture.md)
 
 Key rules:
 

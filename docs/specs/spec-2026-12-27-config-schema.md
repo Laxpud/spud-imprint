@@ -3,7 +3,7 @@
 - **状态**：已定稿（阶段 0 契约，待阶段 1 实现）
 - **Schema 版本**：`schema_version = 2`
 - **日期**：2026-12-27
-- **关联文档**：[架构说明](../architecture.md) · [路线图](../roadmap.md) · [需求重塑与分段推进讨论](../discussions/requirement-2026-12-27-redesign-and-phases.md) · [品牌与命名设计讨论](../discussions/design-2026-12-27-brand-identity.md) · [当前任务](../../TODO.md)
+- **关联文档**：[架构说明](../tech/architecture.md) · [路线图](../roadmap.md) · [需求重塑与分段推进讨论](../discussions/requirement-2026-12-27-redesign-and-phases.md) · [品牌与命名设计讨论](../discussions/design-2026-12-27-brand-identity.md) · [当前任务](../../TODO.md)
 
 > **边界说明**：本文档定义阶段 1 起 Rust 核心库与原生 CLI 的目标配置契约，**目前尚未在代码库中实现**。磁盘主格式为 **TOML**（便于手写与审阅），核心内部数据模型须同时支持 **JSON** 序列化供 Flutter 与跨端桥接使用。本版本为**全新干净 Schema（v2）**，不向下兼容 `v0.1.0-python-prototype` 的旧 `layout_mode` / `frame_mode` 字段。
 

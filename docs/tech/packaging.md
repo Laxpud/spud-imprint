@@ -1,5 +1,9 @@
 # CLI 打包验证
 
+[返回技术入口][index]
+
+> 适用基线：`v0.1.0-python-prototype`（提交 `e4fe2c7`，已冻结参考；阶段 1 起将由原生 Rust 二进制替代 PyInstaller 打包）。
+
 本文档记录第 9 项 Windows CLI 打包验证流程。当前目标是先验证 Python CLI 可以作为便携可执行文件分发；正式版本号、安装器、签名、GitHub Release 和跨平台自动构建留到后续发布流程处理。
 
 ## 当前策略
@@ -69,3 +73,5 @@ CLI 会按以下优先级查找模板、默认字体等资源：
 - 不生成安装器，不做签名，不上传 GitHub Release。
 - 不提交 `build/`、`dist/` 或其他生成产物。
 - Nuitka 暂不作为默认构建工具；后续如果包体积、启动速度或发布流程需要，再单独比较。
+
+[index]: index.md

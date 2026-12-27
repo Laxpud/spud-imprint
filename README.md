@@ -8,10 +8,10 @@ Spud Imprint 是一个批量照片题字和水印工具。
 
 ## 当前状态
 
-- 使用 Python 和 Pillow 实现核心图像处理。
-- 已提供批处理 CLI 作为第一阶段稳定入口。
-- 未来计划使用 Tauri + React/TypeScript 实现现代跨平台 GUI。
-- 未来预览编辑器会使用 Konva.js 或类似 Canvas 工具支持直接拖拽操作。
+- 使用 Python 和 Pillow 实现核心图像处理（当前已打 tag `v0.1.0-python-prototype` 冻结作为参考基线）。
+- 已提供批处理 CLI 作为第一阶段稳定入口，并在 `gui/` 中验证了 Tauri 2 桌面壳原型。
+- 下一阶段计划演进为 **Laxpud Colophon**：纯 Rust 统一核心（核心库 + 原生 CLI）+ Flutter 跨端界面，详见 [docs/tech/architecture.md](docs/tech/architecture.md)。
+- 分阶段推进路线见 [docs/roadmap.md](docs/roadmap.md)。
 
 ## 开发环境
 
@@ -111,7 +111,7 @@ python -m spud_imprint batch `
 .\scripts\build-windows.ps1
 ```
 
-脚本会运行默认测试、构建 `dist/spud-imprint-windows-x64/`，并在源码目录外执行打包冒烟测试。详细说明见 [docs/packaging.md](docs/packaging.md)。
+脚本会运行默认测试、构建 `dist/spud-imprint-windows-x64/`，并在源码目录外执行打包冒烟测试。详细说明见 [docs/tech/packaging.md](docs/tech/packaging.md)。
 
 ## GUI 技术原型
 
@@ -123,21 +123,21 @@ npm install
 npm run tauri dev
 ```
 
-详细说明见 [docs/gui-prototype.md](docs/gui-prototype.md)。
+详细说明见 [docs/tech/gui-prototype.md](docs/tech/gui-prototype.md)。
 
 ## 开发规范
 
-本仓库的具体约定见 [docs/development.md](docs/development.md)。
+本仓库的具体约定见 [docs/tech/development.md](docs/tech/development.md)。
 
 更多文档：
 
 - [后续工作 TODO](TODO.md)
 - [使用指南](docs/usage.md)
-- [配置说明](docs/configuration.md)
-- [CLI 打包验证](docs/packaging.md)
-- [GUI 技术原型](docs/gui-prototype.md)
-- [代码导览教程](docs/code-walkthrough.md)
-- [架构说明](docs/architecture.md)
+- [配置说明](docs/reference.md)
+- [CLI 打包验证](docs/tech/packaging.md)
+- [GUI 技术原型](docs/tech/gui-prototype.md)
+- [代码导览教程](docs/tech/code-walkthrough.md)
+- [架构说明](docs/tech/architecture.md)
 
 核心约定：
 

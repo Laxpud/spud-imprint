@@ -10,15 +10,23 @@ void main() {
       Platform.environment['COLOPHON_FFI_DLL'] ??
       '../target/debug/colophon_ffi.dll';
   final dllFile = File(dllPath);
+  final fixtureFile = File('../tests/fixtures/sample_exif.jpg');
+
+  setUpAll(() async {
+    if (!dllFile.existsSync()) return;
+    await RustLib.init(
+      externalLibrary: ExternalLibrary.open(dllFile.absolute.path),
+    );
+  });
+
+  tearDownAll(() {
+    if (!dllFile.existsSync()) return;
+    RustLib.dispose();
+  });
 
   test(
     'Live Rust FFI bridge returns core info, presets, and low-DPI warning',
     () async {
-      await RustLib.init(
-        externalLibrary: ExternalLibrary.open(dllFile.absolute.path),
-      );
-      addTearDown(RustLib.dispose);
-
       final info = getCoreInfo();
       expect(info.schemaVersion, 2);
       expect(info.supportedExtensions, contains('jpg'));
@@ -48,5 +56,70 @@ void main() {
     skip: dllFile.existsSync()
         ? false
         : 'colophon_ffi.dll not found at ${dllFile.path}',
+  );
+
+  test(
+    'Live Rust FFI renders preview PNG, round-trips style TOML, and streams batch export',
+    () async {
+      final fixturePath = fixtureFile.absolute.path;
+      final photoInfo = await readPhotoInfo(path: fixturePath);
+      expect(photoInfo.width, greaterThan(0));
+      expect(photoInfo.metadata.hasExif, isTrue);
+
+      final preview = await renderPreview(
+        imagePath: fixturePath,
+        styleIdOrJson: 'gallery-bottom-bar',
+        profileIdOrJson: 'print-4x6-300dpi',
+        maxEdgePx: 600,
+        customVars: const {'title': 'Smoke'},
+        logoSearchDirs: const [],
+      );
+      expect(preview.pngBytes.length, greaterThan(100));
+      expect(preview.pngBytes.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+      expect(preview.fullLayout.canvasWidth, 1800);
+      expect(preview.elementBoxes, isNotEmpty);
+
+      final tempDir = Directory.systemTemp.createTempSync('colophon_ffi_smoke_');
+      try {
+        final stylePath = '${tempDir.path}${Platform.pathSeparator}style.toml';
+        final styleJson = getStylePresetJson(id: 'gallery-bottom-bar');
+        final toml = exportStyleToml(styleJson: styleJson);
+        expect(toml, contains('schema_version = 2'));
+        saveStyleConfig(path: stylePath, styleJson: styleJson);
+        final reloaded = loadStyleConfig(path: stylePath);
+        expect(reloaded, contains('gallery-bottom-bar'));
+
+        final events = await startBatchExport(
+          request: BatchExportRequestDto(
+            jobId: 'smoke-job-1',
+            inputPaths: [fixturePath],
+            outputDir: tempDir.path,
+            styleIdOrJson: 'minimal-white',
+            profileIdsOrJson: const ['social-2048-srgb'],
+            filenameTemplate: '{stem}_{profile}',
+            overwrite: true,
+            customVars: const {},
+            logoSearchDirs: const [],
+          ),
+        ).toList();
+
+        expect(events, isNotEmpty);
+        final last = events.last;
+        expect(last.done, isTrue);
+        expect(last.succeeded, 1);
+        expect(last.failed, 0);
+        expect(last.cancelled, isFalse);
+
+        final exported = File(
+          '${tempDir.path}${Platform.pathSeparator}sample_exif_social-2048-srgb.jpeg',
+        );
+        expect(exported.existsSync(), isTrue);
+      } finally {
+        tempDir.deleteSync(recursive: true);
+      }
+    },
+    skip: dllFile.existsSync() && fixtureFile.existsSync()
+        ? false
+        : 'colophon_ffi.dll or sample_exif.jpg missing',
   );
 }

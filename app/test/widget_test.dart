@@ -1,9 +1,92 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:colophon_app/main.dart';
 import 'package:colophon_app/src/bridge/colophon_bridge.dart';
+import 'package:colophon_app/src/services/file_picker_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+// 1x1 transparent PNG.
+final _tinyPng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+);
+
+const _galleryJson = '''
+{
+  "meta": {"id": "gallery-bottom-bar", "name": "画廊白底栏"},
+  "frame": {
+    "padding": {
+      "top": {"unit": "ratio", "value": 0.04},
+      "right": {"unit": "ratio", "value": 0.04},
+      "bottom": {"unit": "ratio", "value": 0.14},
+      "left": {"unit": "ratio", "value": 0.04}
+    },
+    "photo_fit": "contain"
+  },
+  "background": {"kind": "solid", "color": "#FFFFFF"},
+  "photo": {"corner_radius": {"unit": "ratio", "value": 0.0}, "shadow": {"enabled": false}},
+  "elements": [
+    {
+      "id": "camera_info",
+      "kind": "text",
+      "zone": "bottom_bar",
+      "anchor": "center_left",
+      "offset": {"x": {"unit": "ratio", "value": 0.04}, "y": {"unit": "px", "value": 0.0}},
+      "template": "{make} {model}",
+      "font_family": "sans-serif",
+      "font_weight": 600,
+      "font_size": {"unit": "ratio", "value": 0.022},
+      "color": "#1F2329"
+    }
+  ]
+}
+''';
+
+const _minimalJson = '''
+{
+  "meta": {"id": "minimal-white", "name": "极简白框"},
+  "frame": {
+    "padding": {
+      "top": {"unit": "ratio", "value": 0.04},
+      "right": {"unit": "ratio", "value": 0.04},
+      "bottom": {"unit": "ratio", "value": 0.08},
+      "left": {"unit": "ratio", "value": 0.04}
+    },
+    "photo_fit": "contain"
+  },
+  "background": {"kind": "solid", "color": "#FFFFFF"},
+  "photo": {"corner_radius": {"unit": "ratio", "value": 0.0}, "shadow": {"enabled": false}},
+  "elements": []
+}
+''';
+
+class _FakeFilePicker implements FilePickerService {
+  @override
+  Future<List<String>> pickImages() async => ['C:/photos/sample.jpg'];
+
+  @override
+  Future<String?> pickDirectory({String? confirmButtonText}) async =>
+      'C:/output';
+
+  @override
+  Future<String?> pickSvgFile() async => 'C:/logos/sony.svg';
+
+  @override
+  Future<String?> pickOpenStyleConfig() async => 'C:/configs/custom.toml';
+
+  @override
+  Future<String?> pickSaveStyleConfig({String? suggestedName}) async =>
+      'C:/configs/${suggestedName ?? "style.toml"}';
+}
+
 class _FakeBridge implements ColophonBridge {
+  String? savedPath;
+  String? savedStyleJson;
+  String? cancelledJobId;
+  late StreamController<BatchProgressDto> batchController;
+
   @override
   CoreInfo getCoreInfo() => const CoreInfo(
     version: '0.1.0',
@@ -40,10 +123,30 @@ class _FakeBridge implements ColophonBridge {
   ];
 
   @override
-  String getStylePresetJson(String id) => '{}';
+  String getStylePresetJson(String id) =>
+      id == 'minimal-white' ? _minimalJson : _galleryJson;
 
   @override
   String getProfilePresetJson(String id) => '{}';
+
+  @override
+  Future<List<String>> listInputImages(String dirPath) async => [
+    '$dirPath/a.jpg',
+  ];
+
+  @override
+  Future<PhotoInfoDto> readPhotoInfo(String path) async => PhotoInfoDto(
+    path: path,
+    width: 1800,
+    height: 1200,
+    hasIcc: true,
+    metadata: const PhotoMetadataDto(
+      make: 'SONY',
+      model: 'A7M4',
+      orientation: 1,
+      hasExif: true,
+    ),
+  );
 
   @override
   Future<LayoutInspectionDto> inspectLayout({
@@ -53,7 +156,6 @@ class _FakeBridge implements ColophonBridge {
     required String profileIdOrJson,
   }) async {
     final isVideo = profileIdOrJson == 'video-4k-16x9';
-    final isLowRes = sourceWidth < 2000 && !isVideo;
     return LayoutInspectionDto(
       canvasWidth: isVideo ? 3840 : 1800,
       canvasHeight: isVideo ? 2160 : 1200,
@@ -68,44 +170,159 @@ class _FakeBridge implements ColophonBridge {
       bottomBar: const LayoutRectDto(x: 0, y: 1032, width: 1800, height: 168),
       leftBar: const LayoutRectDto(x: 0, y: 48, width: 48, height: 984),
       targetDpi: isVideo ? null : 300.0,
-      effectiveDpi: isVideo ? null : (isLowRes ? 180.0 : 900.0),
-      warnings: isLowRes
-          ? const [
+      effectiveDpi: isVideo ? null : 180.0,
+      warnings: isVideo
+          ? const []
+          : const [
               LayoutWarningDto(
                 code: 'effective_dpi_below_threshold',
                 message: 'effective print DPI (180.0) is below threshold (240.0)',
               ),
-            ]
-          : const [],
+            ],
     );
+  }
+
+  @override
+  Future<PreviewResultDto> renderPreview({
+    required String imagePath,
+    required String styleIdOrJson,
+    required String profileIdOrJson,
+    required int maxEdgePx,
+    required Map<String, String> customVars,
+    required List<String> logoSearchDirs,
+  }) async {
+    final layout = await inspectLayout(
+      sourceWidth: 1800,
+      sourceHeight: 1200,
+      styleIdOrJson: styleIdOrJson,
+      profileIdOrJson: profileIdOrJson,
+    );
+    return PreviewResultDto(
+      pngBytes: Uint8List.fromList(_tinyPng),
+      previewWidth: 600,
+      previewHeight: 400,
+      fullLayout: layout,
+      previewLayout: layout,
+      elementBoxes: const [
+        PreviewElementBoxDto(
+          index: 0,
+          id: 'camera_info',
+          kind: 'text',
+          zone: 'bottom_bar',
+          rect: LayoutRectDto(x: 24, y: 350, width: 160, height: 32),
+          zoneRect: LayoutRectDto(x: 0, y: 344, width: 600, height: 56),
+        ),
+      ],
+      metadata: const PhotoMetadataDto(
+        make: 'SONY',
+        model: 'A7M4',
+        focalLength35Mm: '50mm',
+        aperture: 'f/2',
+        shutterSpeed: '1/250s',
+        iso: '100',
+        date: '2026-12-27',
+        orientation: 1,
+        hasExif: true,
+      ),
+      warnings: layout.warnings,
+    );
+  }
+
+  @override
+  String exportStyleToml(String styleJson) => 'kind = "style"\nschema_version = 2';
+
+  @override
+  void saveStyleConfig({required String path, required String styleJson}) {
+    savedPath = path;
+    savedStyleJson = styleJson;
+  }
+
+  @override
+  String loadStyleConfig(String path) => _minimalJson;
+
+  @override
+  Stream<BatchProgressDto> startBatchExport(BatchExportRequestDto request) {
+    batchController = StreamController<BatchProgressDto>();
+    return batchController.stream;
+  }
+
+  @override
+  bool cancelBatchExport(String jobId) {
+    cancelledJobId = jobId;
+    return true;
   }
 }
 
 void main() {
-  testWidgets('Workbench loads presets, switches profile, and shows warnings', (
-    WidgetTester tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(1280, 720));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+  testWidgets(
+    'Workbench imports photo, displays preview/warnings, edits style, saves config, and cancels batch export',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(1440, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(ColophonApp(bridge: _FakeBridge()));
-    await tester.pumpAndSettle();
+      final bridge = _FakeBridge();
+      final picker = _FakeFilePicker();
+      await tester.pumpWidget(ColophonApp(bridge: bridge, filePicker: picker));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Laxpud Colophon'), findsOneWidget);
-    expect(find.textContaining('Schema v2'), findsWidgets);
-    expect(find.text('1800 × 1200 px'), findsOneWidget);
-    expect(find.text('无布局或 DPI 告警'), findsOneWidget);
+      // Initially shows fallback layout metrics and low-DPI warning.
+      expect(find.text('Laxpud Colophon'), findsOneWidget);
+      expect(
+        find.textContaining('effective_dpi_below_threshold'),
+        findsOneWidget,
+      );
 
-    await tester.tap(find.text('1200 × 800 (低分辨率测试)'));
-    await tester.pumpAndSettle();
-    expect(
-      find.textContaining('effective_dpi_below_threshold'),
-      findsOneWidget,
-    );
+      // Import a photo and verify EXIF + preview render.
+      await tester.tap(find.text('添加照片'));
+      await tester.pumpAndSettle();
+      expect(find.text('sample.jpg'), findsOneWidget);
+      expect(find.textContaining('SONY A7M4'), findsOneWidget);
 
-    await tester.tap(find.text('4K 视频帧 16:9'));
-    await tester.pumpAndSettle();
-    expect(find.text('3840 × 2160 px'), findsOneWidget);
-    expect(find.text('无布局或 DPI 告警'), findsOneWidget);
-  });
+      // Switch output profile to 4K Video and check dimensions update.
+      await tester.tap(find.text('4K 视频帧 16:9'));
+      await tester.pumpAndSettle();
+      expect(find.text('输出 3840 × 2160 px', findRichText: true), findsOneWidget);
+
+      // Switch to 文案与 Logo tab and add a logo element, then save config.
+      await tester.tap(find.text('文案与 Logo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Logo'));
+      await tester.pumpAndSettle();
+      expect(find.text('编辑元素：logo_2'), findsOneWidget);
+
+      await tester.tap(find.text('样式与规格'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存 v2 配置'));
+      await tester.pumpAndSettle();
+      expect(bridge.savedPath, contains('gallery-bottom-bar.toml'));
+      expect(bridge.savedStyleJson, contains('logo_2'));
+
+      // Switch to 批量导出 tab, choose output directory, start and cancel job.
+      await tester.tap(find.text('批量导出'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('选择目录'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('开始批量导出'));
+      await tester.pump();
+      await tester.tap(find.text('取消'));
+      await tester.pump();
+      expect(bridge.cancelledJobId, isNotNull);
+
+      bridge.batchController.add(
+        const BatchProgressDto(
+          jobId: 'done',
+          completed: 0,
+          total: 1,
+          succeeded: 0,
+          failed: 0,
+          cancelled: true,
+          done: true,
+          latest: null,
+        ),
+      );
+      await bridge.batchController.close();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('已取消'), findsOneWidget);
+    },
+  );
 }

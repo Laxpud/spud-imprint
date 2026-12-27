@@ -51,3 +51,11 @@ Thumbs.db
 
 # Rust workspace build artifacts.
 /target/
+
+# Flutter desktop app build & cache artifacts.
+/app/build/
+/app/.dart_tool/
+/app/.flutter-plugins*
+/app/windows/flutter/ephemeral/
+/app/rust_builder/.dart_tool/
+/app/rust_builder/cargokit/build_tool/.dart_tool/

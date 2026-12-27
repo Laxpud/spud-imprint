@@ -1,0 +1,4 @@
+rust_input: crate::api
+rust_root: ../crates/colophon-ffi
+dart_output: lib/src/rust
+web: false

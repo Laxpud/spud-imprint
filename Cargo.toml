@@ -2,6 +2,7 @@
 members = [
     "crates/colophon-core",
     "crates/colophon-cli",
+    "crates/colophon-ffi",
 ]
 resolver = "2"
 

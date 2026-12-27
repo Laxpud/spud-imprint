@@ -8,7 +8,8 @@
 
 - [x] 在本机安装并验证 Flutter SDK 开发环境（阶段 0 顺延）
   - 验证：`flutter doctor -v` 已确认 Flutter 3.50.4（Dart 3.14.4）与 Visual Studio 2026 Windows 桌面工具链就绪（Android SDK 留待阶段 3）。
-- [ ] 搭建 Flutter 工程并通过 `flutter_rust_bridge` 接入 `colophon-core`
+- [x] 搭建 Flutter 工程并通过 `flutter_rust_bridge` 接入 `colophon-core`
+  - 验证：已落地 `crates/colophon-ffi` 与 `app/`，`cargo test --workspace`（26 项）、`flutter analyze`、`flutter test`（含真实 DLL FFI 冒烟测试）及 `flutter build windows --debug` 均通过。
 - [ ] 实现预览缩略图渲染与输出规格参数（像素尺寸 / 有效 DPI / 告警）实时展示
 - [ ] 实现样式模板切换、底栏文案/Logo 编辑与拖拽微调写回 v2 配置
 - [ ] 实现并发批量导出、实时逐张进度与取消控制

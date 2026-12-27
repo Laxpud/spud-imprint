@@ -7,7 +7,7 @@ A batch photo framing, imprint, and watermark tool for print, social sharing, an
 ## Current Status
 
 - The working code currently in this repository is the Python + Pillow CLI (`v0.1.0-python-prototype`), accompanied by a minimal Tauri 2 desktop prototype under `gui/`. Both are frozen as the reference baseline.
-- The project is evolving in place into **Laxpud Colophon**: a unified pure-Rust core (`colophon-core` + native `colophon-cli`) paired with a cross-platform Flutter UI. See [Architecture](docs/tech/architecture.md), [v2 Schema Spec](docs/specs/spec-2026-12-27-config-schema.md), and [Roadmap](docs/roadmap.md).
+- **Laxpud Colophon** Phase 1 is complete in Rust: `crates/colophon-core` and native `colophon-cli` support v2 TOML/JSON schemas, print/social/video/original profiles, ICC transforms, EXIF policies, `cosmic-text` typography, and `resvg` SVG logos. The cross-platform Flutter UI (Phase 2) is planned next. See [Architecture](docs/tech/architecture.md), [v2 Schema Spec](docs/specs/spec-2026-12-27-config-schema.md), and [Roadmap](docs/roadmap.md).
 
 ## Environment Setup
 
@@ -37,6 +37,18 @@ python -m spud_imprint preview --input .\photo.jpg --output .\preview.jpeg --tem
 ```
 
 Keep personal configs and real photos inside `local/` (git-ignored). See the [Usage Guide](docs/usage.md) and [v1 CLI & Config Reference](docs/reference.md) for daily workflows and full options.
+
+With the native Rust CLI (`colophon-cli`), render print, social, and video outputs in one command:
+
+```powershell
+cargo run --release -p colophon-cli -- run `
+  --input .\local\real-tests\input `
+  --output .\local\real-tests\output `
+  --style gallery-bottom-bar `
+  --profile print-4x6-300dpi `
+  --profile social-2048-srgb `
+  --profile video-4k-16x9
+```
 
 ## More Documentation
 

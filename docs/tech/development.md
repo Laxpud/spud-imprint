@@ -39,9 +39,14 @@ Windows CLI 打包与冒烟验证见 [Windows CLI 打包验证](packaging.md)；
 
 进入阶段 1 建立 Cargo Workspace 后，默认使用 `cargo test` 验证核心库与 CLI。
 
-### 3. 阶段 2 Flutter 工具链（待按需安装）
+### 3. 阶段 2 Flutter 工具链（Windows 桌面端已核实就绪）
 
-阶段 2 启动前需安装 Flutter SDK 并执行 `flutter doctor` 检查 Windows 桌面端依赖。
+本机已通过 Scoop 安装并核实以下环境，可用于阶段 2 搭建 Windows 桌面端工作台：
+
+- Flutter `3.50.4`（channel stable）/ Dart `3.14.4`
+- 已启用 `enable-windows-desktop`
+- Visual Studio 生成工具 2026（`18.5.2`）与 Windows 10 SDK（`10.0.26100.0`）已通过 `flutter doctor -v` 校验
+- Android SDK 留待阶段 3 移动端适配时按需安装。
 
 ## 二、文档维护与双语约定
 

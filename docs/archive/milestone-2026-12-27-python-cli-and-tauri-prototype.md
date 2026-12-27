@@ -6,7 +6,7 @@
 
 ## 未完成项去向
 
-- **第 11 项（React + Konva.js 交互预览原型）**：已取消（被替代）。原因：技术栈切换为 Rust Core + Flutter，交互预览能力并入[路线图阶段 2](../roadmap.md#阶段-2flutter-桌面工作台windows-优先)。
+- **第 11 项（React + Konva.js 交互预览原型）**：已取消（被替代）。原因：技术栈切换为 Rust Core + Flutter，交互预览能力并入[路线图阶段 2](../../TODO.md)。
 - **第 12 项（准备 GitHub 页面效果展示图）**：已延期，移入[路线图 Backlog](../roadmap.md#backlog)。
 - **第 13 项（发布流程）**：已延期，并入[路线图阶段 3](../roadmap.md#阶段-3多端扩展与发布流程)。
 

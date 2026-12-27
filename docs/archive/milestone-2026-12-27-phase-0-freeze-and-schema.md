@@ -2,7 +2,7 @@
 
 - **归档日期**：2026-12-27
 - **未完成项去向**：
-  - `在本机安装并验证 Flutter SDK 开发环境`：按原计划顺延至[路线图阶段 2](../roadmap.md#阶段-2flutter-桌面工作台windows-优先)。
+  - `在本机安装并验证 Flutter SDK 开发环境`：按原计划顺延至[路线图阶段 2](../../TODO.md)。
 
 ---
 
@@ -31,4 +31,4 @@
 [agents]: ../../AGENTS.md
 [disc-req]: ../discussions/requirement-2026-12-27-redesign-and-phases.md
 [disc-brand]: ../discussions/design-2026-12-27-brand-identity.md
-[next]: ../roadmap.md#阶段-2flutter-桌面工作台windows-优先
+[next]: ../../TODO.md

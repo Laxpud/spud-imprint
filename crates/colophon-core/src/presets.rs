@@ -9,7 +9,7 @@ use crate::schema::{
     LogoElement, LogoFallback, MetaConfig, MetadataConfig, MissingFieldPolicy, Offset2D,
     PaddingConfig, PhotoConfig, PhotoFit, PhotoShadowConfig, PrintTarget, ProfileBody, ProfileRef,
     SchemaError, SocialTarget, SolidBackground, StyleBody, StyleRef, TargetConfig, TextAlign,
-    TextElement, TextContrastMode, TextShadowConfig, VideoTarget,
+    TextElement, TextContrastMode, TextStrokeConfig, VideoTarget,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -428,16 +428,15 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
                 align: TextAlign::Center,
                 line_height: 1.3,
                 letter_spacing: Length::ratio(0.0025),
-                shadow: Some(TextShadowConfig {
-                    offset_x: Length::ratio(0.0),
-                    offset_y: Length::ratio(0.001),
-                    blur_radius: Length::ratio(0.006),
-                    color: Color::new("#0000008C"),
-                }),
+                shadow: None,
                 auto_contrast: false,
                 contrast_mode: TextContrastMode::Off,
                 backdrop: None,
-                stroke: None,
+                stroke: Some(TextStrokeConfig {
+                    width: Length::ratio(0.0009),
+                    blur_radius: Length::ratio(0.0024),
+                    color: Color::new("#000000A6"),
+                }),
             })],
         }),
         "blurred-poster" => Some(StyleBody {

@@ -228,11 +228,10 @@ class StyleEditorState {
       'align': 'center',
       'line_height': 1.3,
       'letter_spacing': {'unit': 'ratio', 'value': 0.0025},
-      'shadow': {
-        'offset_x': {'unit': 'ratio', 'value': 0.0},
-        'offset_y': {'unit': 'ratio', 'value': 0.001},
-        'blur_radius': {'unit': 'ratio', 'value': 0.006},
-        'color': '#0000008C',
+      'stroke': {
+        'width': {'unit': 'ratio', 'value': 0.0009},
+        'blur_radius': {'unit': 'ratio', 'value': 0.0024},
+        'color': '#000000A6',
       },
       'auto_contrast': false,
       'contrast_mode': 'off',
@@ -411,12 +410,11 @@ class StyleEditorState {
           break;
         case 'soft':
           el.remove('backdrop');
-          el.remove('stroke');
-          el['shadow'] = {
-            'offset_x': {'unit': 'ratio', 'value': 0.0},
-            'offset_y': {'unit': 'ratio', 'value': 0.001},
-            'blur_radius': {'unit': 'ratio', 'value': 0.006},
-            'color': '#0000008C',
+          el.remove('shadow');
+          el['stroke'] = {
+            'width': {'unit': 'ratio', 'value': 0.0009},
+            'blur_radius': {'unit': 'ratio', 'value': 0.0024},
+            'color': '#000000A6',
           };
           break;
         case 'scrim':

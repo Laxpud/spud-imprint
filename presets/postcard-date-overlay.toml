@@ -52,8 +52,7 @@ contrast_mode = "off"
 x = { unit = "ratio", value = 0.0 }
 y = { unit = "ratio", value = -0.095 }
 
-[elements.shadow]
-offset_x = { unit = "ratio", value = 0.0 }
-offset_y = { unit = "ratio", value = 0.001 }
-blur_radius = { unit = "ratio", value = 0.006 }
-color = "#0000008C"
+[elements.stroke]
+width = { unit = "ratio", value = 0.0009 }
+blur_radius = { unit = "ratio", value = 0.0024 }
+color = "#000000A6"

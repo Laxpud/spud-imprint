@@ -95,3 +95,91 @@ height_px = 2160
     let _ = fs::remove_file(valid_path);
     let _ = fs::remove_file(invalid_path);
 }
+
+#[test]
+fn render_and_run_commands_export_expected_outputs() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/sample_exif.jpg");
+    let temp_dir = std::env::temp_dir().join("colophon_cli_render_batch_test");
+    let _ = fs::remove_dir_all(&temp_dir);
+    let input_dir = temp_dir.join("in");
+    let output_dir = temp_dir.join("out");
+    fs::create_dir_all(&input_dir).expect("create input_dir");
+    fs::create_dir_all(&output_dir).expect("create output_dir");
+    fs::copy(&fixture, input_dir.join("sample.jpg")).expect("copy fixture");
+
+    let single_out = temp_dir.join("single.jpeg");
+    let render = Command::new(colophon_bin())
+        .args([
+            "render",
+            "--input",
+            fixture.to_str().unwrap(),
+            "--output",
+            single_out.to_str().unwrap(),
+            "--style",
+            "gallery-bottom-bar",
+            "--profile",
+            "print-4x6-300dpi",
+            "--overwrite",
+            "--json",
+        ])
+        .output()
+        .expect("run render");
+    assert!(
+        render.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&render.stderr)
+    );
+    let json: serde_json::Value = serde_json::from_slice(&render.stdout).expect("render json");
+    assert_eq!(json["layout"]["canvas_width"], 1800);
+    assert!(single_out.is_file());
+
+    let dry = Command::new(colophon_bin())
+        .args([
+            "run",
+            "--input",
+            input_dir.to_str().unwrap(),
+            "--output",
+            output_dir.to_str().unwrap(),
+            "--style",
+            "minimal-white",
+            "--profile",
+            "social-2048-srgb",
+            "--profile",
+            "video-4k-16x9",
+            "--dry-run",
+        ])
+        .output()
+        .expect("run dry");
+    assert!(dry.status.success());
+    assert!(String::from_utf8_lossy(&dry.stdout).contains("2 planned, 0 written"));
+
+    let run = Command::new(colophon_bin())
+        .args([
+            "run",
+            "--input",
+            input_dir.to_str().unwrap(),
+            "--output",
+            output_dir.to_str().unwrap(),
+            "--style",
+            "minimal-white",
+            "--profile",
+            "social-2048-srgb",
+            "--profile",
+            "video-4k-16x9",
+            "--overwrite",
+        ])
+        .output()
+        .expect("run batch");
+    assert!(
+        run.status.success(),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert!(String::from_utf8_lossy(&run.stdout).contains("2 succeeded, 0 failed"));
+    assert!(output_dir.join("sample_social-2048-srgb.jpeg").is_file());
+    assert!(output_dir.join("sample_video-4k-16x9.png").is_file());
+
+    let _ = fs::remove_dir_all(temp_dir);
+}

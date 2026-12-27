@@ -6,7 +6,14 @@ authors.workspace = true
 description = "Core schema, validation, and layout engine for Laxpud Colophon"
 
 [dependencies]
+fast_image_resize = "6"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "tiff", "bmp"] }
+kamadak-exif = "0.6"
+little_exif = "0.6"
+moxcms = "0.9"
+rayon = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+tiny-skia = "0.12"
 toml = "0.8"

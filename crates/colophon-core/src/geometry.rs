@@ -37,6 +37,11 @@ pub enum WarningCode {
         effective_dpi: f64,
         threshold: f64,
     },
+    FileSizeLimitExceeded {
+        target_kb: u32,
+        actual_kb: u32,
+        min_quality: u8,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

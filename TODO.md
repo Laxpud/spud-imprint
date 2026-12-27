@@ -8,9 +8,10 @@
 
 - [x] 初始化 Cargo Workspace（`colophon-core` 与 `colophon-cli`）及纯 Rust 依赖选型验证
 - [x] 实现 v2 Schema（TOML / JSON）解析、合并优先级与严格未知键校验
-- [ ] 按 **打印 → 流媒体分享 → 视频** 优先级实现几何求解器、有效 DPI 检查、ICC 转换与 EXIF 策略
-  - 当前状态：已完成 Print / Social / Video / Original 几何求解、有效 DPI 告警与内置预设（`colophon inspect-layout` 可直接验证），待接入真实图像缩放、ICC 与 EXIF 编解码。
+- [x] 按 **打印 → 流媒体分享 → 视频** 优先级实现几何求解器、有效 DPI 检查、ICC 转换与 EXIF 策略
+  - 验证：`cargo test --workspace`（17 项通过）已覆盖三模式真实导出、DPI 写入与低 DPI 告警、二分体积限制、moxcms ICC 转换、EXIF 方向校正与 GPS 剥离。
 - [ ] 实现不对称底栏、多元素槽位（EXIF 模板、自定义标题、SVG 品牌 Logo、分割线）与真 alpha 投影渲染
+  - 当前状态：已完成不对称边距、模糊背景、抗锯齿圆角与真 alpha 投影合成，待接入 `cosmic-text` 与 `resvg` 实现 `[[elements]]` 文字/SVG Logo/分割线。
 - [ ] 提供 2–3 套专业内置模板与输出规格预设，完成真实样张与单元测试验证
 - [ ] 核对并同步本里程碑影响的项目文档
 

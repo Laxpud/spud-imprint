@@ -267,6 +267,7 @@ fn renders_multiline_centered_text_with_shadow() {
                 blur_radius: Length::px(3.0),
                 color: Color::new("#00000080"),
             }),
+            auto_contrast: false,
         })],
     };
     let mut profile = builtin_profile("video-4k-16x9").expect("video");
@@ -431,4 +432,76 @@ fn renders_kp108in_postcard_preset_landscape_portrait_and_missing_exif() {
         &w.code,
         WarningCode::MissingExifFields { fields, .. } if fields == &vec!["date".to_string()]
     )));
+}
+
+#[test]
+fn auto_contrast_switches_light_text_to_dark_on_bright_background() {
+    let style = builtin_style("postcard-date-overlay").expect("postcard style");
+    let profile = builtin_profile("print-canon-kp108in-300dpi").expect("kp108in profile");
+    let layout = solve_layout(3000, 2000, &style, &profile).expect("landscape layout");
+    let meta = PhotoMetadata {
+        date: Some("2026-04-30".into()),
+        has_exif: true,
+        ..PhotoMetadata::default()
+    };
+
+    // Bright photo region -> warm white text adapts to dark charcoal.
+    let mut bright = RgbaImage::from_pixel(
+        layout.canvas_width,
+        layout.canvas_height,
+        Rgba([248, 248, 248, 255]),
+    );
+    let (_, bright_boxes) = render_elements_rgba_with_bounds(
+        &mut bright,
+        &style,
+        &layout,
+        &meta,
+        &BTreeMap::new(),
+        &[],
+    )
+    .expect("render bright");
+    let br = bright_boxes[0].rect;
+    let mut dark_glyph_pixels = 0usize;
+    for y in br.y as u32..(br.y as u32 + br.height) {
+        for x in br.x as u32..(br.x as u32 + br.width) {
+            let p = bright.get_pixel(x, y);
+            if p[0] < 90 && p[1] < 90 && p[2] < 90 {
+                dark_glyph_pixels += 1;
+            }
+        }
+    }
+    assert!(
+        dark_glyph_pixels > 50,
+        "expected dark adapted glyphs on bright sky background, got {dark_glyph_pixels}"
+    );
+
+    // Dark photo region -> stays warm white.
+    let mut dark = RgbaImage::from_pixel(
+        layout.canvas_width,
+        layout.canvas_height,
+        Rgba([24, 30, 38, 255]),
+    );
+    let (_, dark_boxes) = render_elements_rgba_with_bounds(
+        &mut dark,
+        &style,
+        &layout,
+        &meta,
+        &BTreeMap::new(),
+        &[],
+    )
+    .expect("render dark");
+    let dr = dark_boxes[0].rect;
+    let mut light_glyph_pixels = 0usize;
+    for y in dr.y as u32..(dr.y as u32 + dr.height) {
+        for x in dr.x as u32..(dr.x as u32 + dr.width) {
+            let p = dark.get_pixel(x, y);
+            if p[0] > 200 && p[1] > 200 && p[2] > 200 {
+                light_glyph_pixels += 1;
+            }
+        }
+    }
+    assert!(
+        light_glyph_pixels > 50,
+        "expected light glyphs on dark background, got {light_glyph_pixels}"
+    );
 }

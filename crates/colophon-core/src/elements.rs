@@ -359,48 +359,73 @@ fn render_text_element(
     let surf_w = (content_w.ceil() as i32 + pad_x * 2).max(1) as u32;
     let surf_h = ((line_count as f32 * line_height_px).ceil() as i32 + pad_y * 2).max(1) as u32;
 
-    // Re-shape inside the tight buffer width so multi-line alignment matches the text block box.
-    buffer.set_size(Some(content_w.ceil().max(1.0)), Some(surf_h as f32));
-    buffer.set_text(&interpolated.text, &attrs, Shaping::Advanced, Some(align));
-    buffer.shape_until_scroll(font_system, false);
-
-    let mut text_surface = RgbaImage::new(surf_w, surf_h);
-    buffer.draw(font_system, swash_cache, CosmicColor::rgba(color.r, color.g, color.b, color.a), |x, y, w, h, glyph_color| {
-        let _ = (w, h);
-        let dx = x + pad_x;
-        let dy = y + pad_y;
-        if dx < 0 || dy < 0 || dx >= surf_w as i32 || dy >= surf_h as i32 {
-            return;
-        }
-        let sa = glyph_color.a() as f32 / 255.0;
-        if sa <= 0.0 {
-            return;
-        }
-        let dp = text_surface.get_pixel_mut(dx as u32, dy as u32);
-        let da = dp[3] as f32 / 255.0;
-        let out_a = sa + da * (1.0 - sa);
-        if out_a <= 0.0 {
-            return;
-        }
-        let src_rgb = [glyph_color.r(), glyph_color.g(), glyph_color.b()];
-        for c in 0..3 {
-            let blended = (src_rgb[c] as f32 * sa + dp[c] as f32 * da * (1.0 - sa)) / out_a;
-            dp[c] = blended.round().clamp(0.0, 255.0) as u8;
-        }
-        dp[3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
-    });
-
-    // If a custom rasterized color glyph was requested directly via swash cache, ensure unused warning stays clean.
-    let _ = SwashContent::Mask;
-
     let zone_rect = zone_rect_for(layout, el.zone);
     let off_x = length_to_px(&el.offset.x, short_edge, dpi).round() as i32;
     let off_y = length_to_px(&el.offset.y, short_edge, dpi).round() as i32;
     let (origin_x, origin_y) =
         compute_anchor_origin(zone_rect, el.anchor, surf_w, surf_h, off_x, off_y);
 
-    if let Some(shadow) = &el.shadow {
-        let sc = parse_color(&shadow.color)?;
+    let base_shadow = match &el.shadow {
+        Some(shadow) => Some(parse_color(&shadow.color)?),
+        None => None,
+    };
+    let (eff_color, eff_shadow_color) = resolve_effective_text_colors(
+        canvas,
+        origin_x,
+        origin_y,
+        surf_w,
+        surf_h,
+        color,
+        base_shadow,
+        el.auto_contrast,
+    );
+    let eff_attrs = attrs.color(CosmicColor::rgba(
+        eff_color.r,
+        eff_color.g,
+        eff_color.b,
+        eff_color.a,
+    ));
+
+    // Re-shape inside the tight buffer width so multi-line alignment matches the text block box.
+    buffer.set_size(Some(content_w.ceil().max(1.0)), Some(surf_h as f32));
+    buffer.set_text(&interpolated.text, &eff_attrs, Shaping::Advanced, Some(align));
+    buffer.shape_until_scroll(font_system, false);
+
+    let mut text_surface = RgbaImage::new(surf_w, surf_h);
+    buffer.draw(
+        font_system,
+        swash_cache,
+        CosmicColor::rgba(eff_color.r, eff_color.g, eff_color.b, eff_color.a),
+        |x, y, w, h, glyph_color| {
+            let _ = (w, h);
+            let dx = x + pad_x;
+            let dy = y + pad_y;
+            if dx < 0 || dy < 0 || dx >= surf_w as i32 || dy >= surf_h as i32 {
+                return;
+            }
+            let sa = glyph_color.a() as f32 / 255.0;
+            if sa <= 0.0 {
+                return;
+            }
+            let dp = text_surface.get_pixel_mut(dx as u32, dy as u32);
+            let da = dp[3] as f32 / 255.0;
+            let out_a = sa + da * (1.0 - sa);
+            if out_a <= 0.0 {
+                return;
+            }
+            let src_rgb = [glyph_color.r(), glyph_color.g(), glyph_color.b()];
+            for c in 0..3 {
+                let blended = (src_rgb[c] as f32 * sa + dp[c] as f32 * da * (1.0 - sa)) / out_a;
+                dp[c] = blended.round().clamp(0.0, 255.0) as u8;
+            }
+            dp[3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+        },
+    );
+
+    // If a custom rasterized color glyph was requested directly via swash cache, ensure unused warning stays clean.
+    let _ = SwashContent::Mask;
+
+    if let (Some(shadow), Some(sc)) = (&el.shadow, eff_shadow_color) {
         let s_off_x = length_to_px(&shadow.offset_x, short_edge, dpi).round() as i32;
         let s_off_y = length_to_px(&shadow.offset_y, short_edge, dpi).round() as i32;
         let blur_px = length_to_px(&shadow.blur_radius, short_edge, dpi) as f32;
@@ -1024,4 +1049,92 @@ fn length_to_px(length: &Length, short_edge: f64, dpi: Option<f64>) -> f64 {
 
 fn parse_color(color: &Color) -> Result<crate::schema::Rgba, ElementsError> {
     color.parse_rgba().map_err(ElementsError::Color)
+}
+
+fn relative_luminance(r: u8, g: u8, b: u8) -> f32 {
+    (0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32) / 255.0
+}
+
+fn sample_region_luminance(canvas: &RgbaImage, x: i32, y: i32, w: u32, h: u32) -> Option<f32> {
+    let cw = canvas.width() as i32;
+    let ch = canvas.height() as i32;
+    let x0 = x.max(0);
+    let y0 = y.max(0);
+    let x1 = (x + w as i32).min(cw);
+    let y1 = (y + h as i32).min(ch);
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+
+    let area = (x1 - x0) as u64 * (y1 - y0) as u64;
+    let step = if area > 4000 { 2 } else { 1 };
+    let mut sum = 0.0f64;
+    let mut count = 0u64;
+    let mut py = y0;
+    while py < y1 {
+        let mut px = x0;
+        while px < x1 {
+            let p = canvas.get_pixel(px as u32, py as u32);
+            sum += relative_luminance(p[0], p[1], p[2]) as f64;
+            count += 1;
+            px += step;
+        }
+        py += step;
+    }
+    if count == 0 {
+        None
+    } else {
+        Some((sum / count as f64) as f32)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_effective_text_colors(
+    canvas: &RgbaImage,
+    origin_x: i32,
+    origin_y: i32,
+    surf_w: u32,
+    surf_h: u32,
+    base_color: crate::schema::Rgba,
+    base_shadow: Option<crate::schema::Rgba>,
+    auto_contrast: bool,
+) -> (crate::schema::Rgba, Option<crate::schema::Rgba>) {
+    if !auto_contrast {
+        return (base_color, base_shadow);
+    }
+    let Some(bg_luma) = sample_region_luminance(canvas, origin_x, origin_y, surf_w, surf_h) else {
+        return (base_color, base_shadow);
+    };
+    let text_luma = relative_luminance(base_color.r, base_color.g, base_color.b);
+    if bg_luma >= 0.62 && text_luma >= 0.50 {
+        let adapted_text = crate::schema::Rgba {
+            r: 0x1F,
+            g: 0x23,
+            b: 0x29,
+            a: base_color.a,
+        };
+        let adapted_shadow = base_shadow.map(|_| crate::schema::Rgba {
+            r: 0xFF,
+            g: 0xFF,
+            b: 0xFF,
+            a: 0x73,
+        });
+        (adapted_text, adapted_shadow)
+    } else if bg_luma <= 0.35 && text_luma < 0.50 {
+        let adapted_text = crate::schema::Rgba {
+            r: 0xFA,
+            g: 0xF8,
+            b: 0xF5,
+            a: base_color.a,
+        };
+        let adapted_shadow = base_shadow.map(|_| crate::schema::Rgba {
+            r: 0x00,
+            g: 0x00,
+            b: 0x00,
+            a: 0x80,
+        });
+        (adapted_text, adapted_shadow)
+    } else {
+        (base_color, base_shadow)
+    }
 }

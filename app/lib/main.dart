@@ -7,6 +7,7 @@ import 'src/bridge/colophon_bridge.dart';
 import 'src/models/style_editor_model.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/services/file_picker_service.dart';
+import 'src/utils/toml_commenter.dart';
 import 'src/widgets/inspector_panel.dart';
 import 'src/widgets/photo_list_sidebar.dart';
 import 'src/widgets/preview_canvas.dart';
@@ -417,16 +418,29 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 
   void _showTomlDialog() {
     try {
-      final content = widget.bridge.exportStyleToml(
+      final raw = widget.bridge.exportStyleToml(
         _styleState.toJsonString(pretty: true),
+      );
+      PresetSummary? activeProfile;
+      for (final p in _profiles) {
+        if (p.id == _selectedProfileId) {
+          activeProfile = p;
+          break;
+        }
+      }
+      final content = annotateStyleToml(
+        rawToml: raw,
+        style: _styleState,
+        activeProfile: activeProfile,
+        layout: _preview?.fullLayout ?? _fallbackLayout,
       );
       showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('当前样式配置'),
           content: SizedBox(
-            width: 640,
-            height: 420,
+            width: 680,
+            height: 460,
             child: SingleChildScrollView(
               child: SelectableText(
                 content,
@@ -435,6 +449,16 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
             ),
           ),
           actions: [
+            TextButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: content));
+                if (context.mounted) {
+                  _showSnack('已复制配置到剪贴板');
+                }
+              },
+              icon: const Icon(Icons.copy_outlined, size: 16),
+              label: const Text('复制配置'),
+            ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('关闭'),
@@ -812,6 +836,27 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                     onShowTomlDialog: _showTomlDialog,
                     onSelectElement: (idx) =>
                         setState(() => _selectedElementIndex = idx),
+                    photoMetadata: _preview?.metadata,
+                    onAddDateElement: () {
+                      final next = _styleState.addDateElement();
+                      _pushUndo(_styleState);
+                      setState(() {
+                        _styleState = next;
+                        _styleDirty = true;
+                        _selectedElementIndex = next.elements.length - 1;
+                      });
+                      _scheduleRender(immediate: true);
+                    },
+                    onAddCameraInfoElement: () {
+                      final next = _styleState.addCameraInfoElement();
+                      _pushUndo(_styleState);
+                      setState(() {
+                        _styleState = next;
+                        _styleDirty = true;
+                        _selectedElementIndex = next.elements.length - 1;
+                      });
+                      _scheduleRender(immediate: true);
+                    },
                     onAddTextElement: () {
                       final next = _styleState.addTextElement();
                       _pushUndo(_styleState);

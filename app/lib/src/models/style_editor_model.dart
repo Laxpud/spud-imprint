@@ -201,6 +201,67 @@ class StyleEditorState {
       'align': 'center',
       'line_height': 1.35,
       'letter_spacing': {'unit': 'px', 'value': 0.0},
+      'auto_contrast': false,
+    });
+    return StyleEditorState._(next);
+  }
+
+  StyleEditorState addDateElement() {
+    final next = _deepCopyMap(_data);
+    final list = _ensureElementList(next);
+    list.add({
+      'id': 'date_overlay_${list.length + 1}',
+      'kind': 'text',
+      'zone': 'canvas',
+      'anchor': 'bottom_center',
+      'offset': {
+        'x': {'unit': 'ratio', 'value': 0.0},
+        'y': {'unit': 'ratio', 'value': -0.095},
+      },
+      'template': '{date:%Y.%m.%d}',
+      'missing_field_policy': 'omit',
+      'placeholder': '',
+      'font_family': 'assets/fonts/NotoSerifSC-VF.ttf',
+      'font_weight': 400,
+      'font_size': {'unit': 'ratio', 'value': 0.022},
+      'color': '#FAF8F5E6',
+      'align': 'center',
+      'line_height': 1.3,
+      'letter_spacing': {'unit': 'ratio', 'value': 0.0025},
+      'shadow': {
+        'offset_x': {'unit': 'ratio', 'value': 0.0},
+        'offset_y': {'unit': 'ratio', 'value': 0.0015},
+        'blur_radius': {'unit': 'ratio', 'value': 0.0045},
+        'color': '#00000080',
+      },
+      'auto_contrast': true,
+    });
+    return StyleEditorState._(next);
+  }
+
+  StyleEditorState addCameraInfoElement() {
+    final next = _deepCopyMap(_data);
+    final list = _ensureElementList(next);
+    list.add({
+      'id': 'camera_info_${list.length + 1}',
+      'kind': 'text',
+      'zone': 'bottom_bar',
+      'anchor': 'center',
+      'offset': {
+        'x': {'unit': 'ratio', 'value': 0.0},
+        'y': {'unit': 'ratio', 'value': 0.0},
+      },
+      'template': '{model}  ·  {focal_length_35mm}  {aperture}  {shutter_speed}  ISO {iso}',
+      'missing_field_policy': 'omit',
+      'placeholder': '',
+      'font_family': 'sans-serif',
+      'font_weight': 400,
+      'font_size': {'unit': 'ratio', 'value': 0.018},
+      'color': '#57606A',
+      'align': 'center',
+      'line_height': 1.35,
+      'letter_spacing': {'unit': 'ratio', 'value': 0.001},
+      'auto_contrast': false,
     });
     return StyleEditorState._(next);
   }
@@ -244,6 +305,32 @@ class StyleEditorState {
     return (h?['value'] as num?)?.toDouble() ?? fallback;
   }
 
+  double elementLetterSpacingValue(int index, {double fallback = 0.0}) {
+    final el = elementAt(index);
+    final ls = el == null ? null : _asMap(el['letter_spacing']);
+    final unit = (ls?['unit'] as String?) ?? 'ratio';
+    if (unit != 'ratio') return fallback;
+    return (ls?['value'] as num?)?.toDouble() ?? fallback;
+  }
+
+  bool elementAutoContrast(int index) {
+    final el = elementAt(index);
+    return (el?['auto_contrast'] as bool?) ?? false;
+  }
+
+  String elementShadowPreset(int index) {
+    final el = elementAt(index);
+    final shadow = el?['shadow'];
+    if (shadow is! Map<String, dynamic>) return 'none';
+    final blur = _asMap(shadow['blur_radius']);
+    final blurVal = (blur['value'] as num?)?.toDouble() ?? 0.0;
+    final color = (shadow['color'] as String?)?.toUpperCase() ?? '';
+    if (blurVal <= 0.003 || color.endsWith('B3') || color.endsWith('CC')) {
+      return 'crisp';
+    }
+    return 'soft';
+  }
+
   StyleEditorState updateTextElement(
     int index, {
     String? template,
@@ -254,6 +341,11 @@ class StyleEditorState {
     String? align,
     String? zone,
     String? anchor,
+    double? letterSpacingValue,
+    bool? autoContrast,
+    String? shadowPreset,
+    double? offsetX,
+    double? offsetY,
   }) {
     final next = _deepCopyMap(_data);
     final list = _ensureElementList(next);
@@ -269,12 +361,106 @@ class StyleEditorState {
       fs['unit'] = unit;
       fs['value'] = _roundForUnit(fontSizeValue, unit);
     }
+    if (letterSpacingValue != null) {
+      el['letter_spacing'] = {
+        'unit': 'ratio',
+        'value': _roundForUnit(letterSpacingValue.clamp(0.0, 0.02), 'ratio'),
+      };
+    }
     if (fontWeight != null) el['font_weight'] = fontWeight;
     if (color != null) el['color'] = color.trim();
     if (align != null) el['align'] = align;
     if (zone != null) el['zone'] = zone;
     if (anchor != null) el['anchor'] = anchor;
+    if (autoContrast != null) el['auto_contrast'] = autoContrast;
+    if (shadowPreset != null) {
+      if (shadowPreset == 'none') {
+        el.remove('shadow');
+      } else if (shadowPreset == 'crisp') {
+        el['shadow'] = {
+          'offset_x': {'unit': 'ratio', 'value': 0.0},
+          'offset_y': {'unit': 'ratio', 'value': 0.0015},
+          'blur_radius': {'unit': 'ratio', 'value': 0.0025},
+          'color': '#000000B3',
+        };
+      } else {
+        el['shadow'] = {
+          'offset_x': {'unit': 'ratio', 'value': 0.0},
+          'offset_y': {'unit': 'ratio', 'value': 0.0015},
+          'blur_radius': {'unit': 'ratio', 'value': 0.0045},
+          'color': '#00000080',
+        };
+      }
+    }
+    if (offsetX != null || offsetY != null) {
+      final offset = _ensureMap(el, 'offset');
+      if (offsetX != null) {
+        offset['x'] = {
+          'unit': 'ratio',
+          'value': _roundForUnit(offsetX, 'ratio'),
+        };
+      }
+      if (offsetY != null) {
+        offset['y'] = {
+          'unit': 'ratio',
+          'value': _roundForUnit(offsetY, 'ratio'),
+        };
+      }
+    }
     return StyleEditorState._(next);
+  }
+
+  StyleEditorState applyDateFormat(int index, String dateToken) {
+    final el = elementAt(index);
+    if (el == null) return this;
+    final raw = (el['template'] as String?) ?? '';
+    final pattern = RegExp(r'\{date(?::[^}]*)?\}');
+    final nextTemplate = pattern.hasMatch(raw)
+        ? raw.replaceFirst(pattern, dateToken)
+        : dateToken;
+    return updateTextElement(index, template: nextTemplate);
+  }
+
+  StyleEditorState applyQuickPosition(int index, String preset) {
+    switch (preset) {
+      case 'photo_bottom_right':
+        return updateTextElement(
+          index,
+          zone: 'canvas',
+          anchor: 'bottom_right',
+          offsetX: -0.095,
+          offsetY: -0.095,
+          align: 'right',
+        );
+      case 'photo_bottom_left':
+        return updateTextElement(
+          index,
+          zone: 'canvas',
+          anchor: 'bottom_left',
+          offsetX: 0.095,
+          offsetY: -0.095,
+          align: 'left',
+        );
+      case 'bottom_bar_center':
+        return updateTextElement(
+          index,
+          zone: 'bottom_bar',
+          anchor: 'center',
+          offsetX: 0.0,
+          offsetY: 0.0,
+          align: 'center',
+        );
+      case 'photo_bottom_center':
+      default:
+        return updateTextElement(
+          index,
+          zone: 'canvas',
+          anchor: 'bottom_center',
+          offsetX: 0.0,
+          offsetY: -0.095,
+          align: 'center',
+        );
+    }
   }
 
   StyleEditorState updateLogoElement(

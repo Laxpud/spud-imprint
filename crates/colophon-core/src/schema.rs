@@ -788,6 +788,8 @@ pub struct TextElement {
     pub letter_spacing: Length,
     #[serde(default)]
     pub shadow: Option<TextShadowConfig>,
+    #[serde(default)]
+    pub auto_contrast: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

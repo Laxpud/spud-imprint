@@ -38,12 +38,59 @@ const _bgSwatches = <String>[
 ];
 
 const _textSwatches = <String>[
+  '#FAF8F5E6',
   '#1F2329',
   '#57606A',
   '#FFFFFF',
   '#000000',
+  '#F4A261E6',
   '#8B7355',
 ];
+
+const _dateFormatOptions = <(String, String)>[
+  ('{date:%Y.%m.%d}', '点分 · 胶片明信片'),
+  ('{date}', '标准横杠'),
+  ('{date:%Y / %m / %d}', '极简斜杠'),
+  ('{date:%b %d, %Y}', '欧美画廊'),
+  ('{date:%^b %d, %Y}', '杂志大写'),
+  ('{date:%Y 年 %m 月 %d 日}', '中文宋体'),
+];
+
+const _quickPositionOptions = <(String, String)>[
+  ('photo_bottom_center', '照片中下'),
+  ('photo_bottom_right', '照片右下'),
+  ('photo_bottom_left', '照片左下'),
+  ('bottom_bar_center', '底栏居中'),
+];
+
+final _dateTokenPattern = RegExp(r'\{date(?::[^}]*)?\}');
+
+String _formatDateSample(String token, String? exifDate) {
+  const shortMonths = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  final raw = (exifDate != null && exifDate.isNotEmpty) ? exifDate : '2026-04-30';
+  final parts = raw.split(RegExp(r'[-:]'));
+  if (parts.length < 3) return token;
+  final y = int.tryParse(parts[0]) ?? 2026;
+  final m = (int.tryParse(parts[1]) ?? 4).clamp(1, 12);
+  final d = (int.tryParse(parts[2]) ?? 30).clamp(1, 31);
+  final yy = y.toString().padLeft(4, '0');
+  final mm = m.toString().padLeft(2, '0');
+  final dd = d.toString().padLeft(2, '0');
+  final mon = shortMonths[m - 1];
+
+  return switch (token) {
+    '{date:%Y.%m.%d}' => '$yy.$mm.$dd',
+    '{date}' => '$yy-$mm-$dd',
+    '{date:%Y / %m / %d}' => '$yy / $mm / $dd',
+    '{date:%b %d, %Y}' => '$mon $dd, $yy',
+    '{date:%^b %d, %Y}' => '${mon.toUpperCase()} $dd, $yy',
+    '{date:%Y 年 %m 月 %d 日}' => '$yy 年 $mm 月 $dd 日',
+    _ => token,
+  };
+}
 
 const _placeholderTokens = <(String, String)>[
   ('{make}', '品牌'),
@@ -111,6 +158,8 @@ class InspectorPanel extends StatefulWidget {
     required this.onSaveStyleConfig,
     required this.onShowTomlDialog,
     required this.onSelectElement,
+    required this.onAddDateElement,
+    required this.onAddCameraInfoElement,
     required this.onAddTextElement,
     required this.onAddLogoElement,
     required this.onRemoveElement,
@@ -124,6 +173,7 @@ class InspectorPanel extends StatefulWidget {
     required this.onOverwriteChanged,
     required this.onStartBatchExport,
     required this.onCancelBatchExport,
+    this.photoMetadata,
   });
 
   final List<PresetSummary> styles;
@@ -145,6 +195,7 @@ class InspectorPanel extends StatefulWidget {
   final bool isExporting;
   final BatchProgressDto? exportProgress;
   final List<BatchItemSummaryDto> exportLog;
+  final PhotoMetadataDto? photoMetadata;
 
   final ValueChanged<String> onSelectStylePreset;
   final ValueChanged<String> onSelectPreviewProfile;
@@ -157,6 +208,8 @@ class InspectorPanel extends StatefulWidget {
   final VoidCallback onSaveStyleConfig;
   final VoidCallback onShowTomlDialog;
   final ValueChanged<int?> onSelectElement;
+  final VoidCallback onAddDateElement;
+  final VoidCallback onAddCameraInfoElement;
   final VoidCallback onAddTextElement;
   final VoidCallback onAddLogoElement;
   final ValueChanged<int> onRemoveElement;
@@ -583,26 +636,54 @@ class _InspectorPanelState extends State<InspectorPanel> {
           onChanged: (v) => widget.onCustomVarChanged('author', v),
         ),
         const Divider(height: 24),
-        Row(
+        Text('画框元素', style: textTheme.titleSmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
           children: [
-            Text('画框元素', style: textTheme.titleSmall),
-            const Spacer(),
-            TextButton.icon(
+            FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              ),
+              onPressed: widget.onAddDateElement,
+              icon: const Icon(Icons.calendar_today_outlined, size: 15),
+              label: const Text('日期水印'),
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              ),
+              onPressed: widget.onAddCameraInfoElement,
+              icon: const Icon(Icons.camera_outlined, size: 15),
+              label: const Text('拍摄参数'),
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              ),
               onPressed: widget.onAddTextElement,
-              icon: const Icon(Icons.title, size: 16),
+              icon: const Icon(Icons.title, size: 15),
               label: const Text('文字'),
             ),
-            TextButton.icon(
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              ),
               onPressed: widget.onAddLogoElement,
-              icon: const Icon(Icons.verified_outlined, size: 16),
+              icon: const Icon(Icons.verified_outlined, size: 15),
               label: const Text('Logo'),
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         if (elements.isEmpty)
           Text(
-            '当前样式暂无元素，可点击上方按钮新增文字或 Logo。',
+            '当前样式暂无元素，可点击上方按钮快速添加日期水印、文字或 Logo。',
             style: textTheme.bodySmall,
           )
         else
@@ -645,10 +726,16 @@ class _InspectorPanelState extends State<InspectorPanel> {
         return '分割线';
       case 'date_caption':
         return '日期文字';
+      case 'date_overlay':
+        return '日期水印';
       case 'poster_caption':
         return '底部文字';
     }
     if (id != null && id.isNotEmpty) {
+      final dateMatch = RegExp(r'^date_overlay_(\d+)$').firstMatch(id);
+      if (dateMatch != null) return '日期水印 ${dateMatch.group(1)}';
+      final camMatch = RegExp(r'^camera_info_(\d+)$').firstMatch(id);
+      if (camMatch != null) return '拍摄参数 ${camMatch.group(1)}';
       final textMatch = RegExp(r'^text_(\d+)$').firstMatch(id);
       if (textMatch != null) return '自定义文字 ${textMatch.group(1)}';
       final logoMatch = RegExp(r'^logo_(\d+)$').firstMatch(id);
@@ -963,39 +1050,75 @@ class _InspectorPanelState extends State<InspectorPanel> {
     }
     final uniqueFonts = fontOptions.toSet().toList();
     final align = (el['align'] as String?) ?? 'left';
+    final rawTemplate = (el['template'] as String?) ?? '';
+    final dateMatch = _dateTokenPattern.firstMatch(rawTemplate);
+    final currentDateToken = dateMatch?.group(0);
+    final shadowPreset = st.elementShadowPreset(index);
+    final autoContrast = st.elementAutoContrast(index);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          controller: _templateController,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: '文字内容',
-            isDense: true,
-            border: OutlineInputBorder(),
+        if (currentDateToken != null) ...[
+          DropdownButtonFormField<String>(
+            isExpanded: true,
+            initialValue: _dateFormatOptions.any((o) => o.$1 == currentDateToken)
+                ? currentDateToken
+                : '__custom__',
+            decoration: const InputDecoration(
+              labelText: '日期格式',
+              isDense: true,
+              border: OutlineInputBorder(),
+            ),
+            items: [
+              for (final opt in _dateFormatOptions)
+                DropdownMenuItem(
+                  value: opt.$1,
+                  child: Text(
+                    '${_formatDateSample(opt.$1, widget.photoMetadata?.date)}  (${opt.$2})',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              if (!_dateFormatOptions.any((o) => o.$1 == currentDateToken))
+                DropdownMenuItem(
+                  value: '__custom__',
+                  child: Text(
+                    '自定义 ($currentDateToken)',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (v) {
+              if (v == null || v == '__custom__') return;
+              final next = st.applyDateFormat(index, v);
+              final nextTemplate =
+                  (next.elementAt(index)?['template'] as String?) ?? v;
+              _templateController.value = TextEditingValue(
+                text: nextTemplate,
+                selection: TextSelection.collapsed(offset: nextTemplate.length),
+              );
+              widget.onStyleChanged(next);
+            },
           ),
-          onChanged: (v) => widget.onStyleChangedCoalesced(
-            st.updateTextElement(index, template: v),
-          ),
-        ),
-        const SizedBox(height: 8),
+          const SizedBox(height: 10),
+        ],
         Text(
-          '快捷插入参数（点击插入到光标处）',
+          '快捷位置',
           style: textTheme.labelSmall?.copyWith(
             color: colorScheme.onSurfaceVariant,
           ),
         ),
         const SizedBox(height: 4),
         Wrap(
-          spacing: 4,
-          runSpacing: 4,
+          spacing: 6,
+          runSpacing: 6,
           children: [
-            for (final item in _placeholderTokens)
+            for (final pos in _quickPositionOptions)
               ActionChip(
                 visualDensity: VisualDensity.compact,
-                label: Text(item.$2, style: const TextStyle(fontSize: 11)),
-                onPressed: () => _insertPlaceholderAtCursor(index, item.$1, st),
+                label: Text(pos.$2, style: const TextStyle(fontSize: 12)),
+                onPressed: () =>
+                    widget.onStyleChanged(st.applyQuickPosition(index, pos.$1)),
               ),
           ],
         ),
@@ -1053,6 +1176,26 @@ class _InspectorPanelState extends State<InspectorPanel> {
             st.updateTextElement(
               index,
               fontSizeValue: baseline.elementFontSizeValue(index),
+            ),
+          ),
+        ),
+        _LabeledSlider(
+          label: '字距',
+          value: st.elementLetterSpacingValue(index).clamp(0.0, 0.015),
+          min: 0.0,
+          max: 0.015,
+          valueLabel: _formatLengthValue(
+            st.elementLetterSpacingValue(index),
+            'ratio',
+          ),
+          onChangeStart: widget.onStyleEditStart,
+          onChanged: (v) => widget.onStyleChangedCoalesced(
+            st.updateTextElement(index, letterSpacingValue: v),
+          ),
+          onReset: () => widget.onStyleChanged(
+            st.updateTextElement(
+              index,
+              letterSpacingValue: baseline.elementLetterSpacingValue(index),
             ),
           ),
         ),
@@ -1117,6 +1260,40 @@ class _InspectorPanelState extends State<InspectorPanel> {
           },
         ),
         const SizedBox(height: 8),
+        SwitchListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: const Text('自动适应亮暗背景'),
+          subtitle: const Text('亮背景自动切深色字，暗背景保持浅色字'),
+          value: autoContrast,
+          onChanged: (v) => widget.onStyleChanged(
+            st.updateTextElement(index, autoContrast: v),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '文字阴影',
+          style: textTheme.labelSmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 4),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: 'none', label: Text('无')),
+            ButtonSegment(value: 'soft', label: Text('柔和')),
+            ButtonSegment(value: 'crisp', label: Text('清晰')),
+          ],
+          selected: {shadowPreset},
+          onSelectionChanged: (sel) {
+            if (sel.isNotEmpty) {
+              widget.onStyleChanged(
+                st.updateTextElement(index, shadowPreset: sel.first),
+              );
+            }
+          },
+        ),
+        const SizedBox(height: 8),
         SegmentedButton<String>(
           segments: const [
             ButtonSegment(value: 'left', label: Text('左对齐')),
@@ -1133,6 +1310,63 @@ class _InspectorPanelState extends State<InspectorPanel> {
               );
             }
           },
+        ),
+        const SizedBox(height: 10),
+        const Divider(height: 12),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: 8),
+          initiallyExpanded: false,
+          title: const Text('文字内容源码'),
+          subtitle: Text(
+            rawTemplate.replaceAll('\n', ' / '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.labelSmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          children: [
+            TextField(
+              controller: _templateController,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: '模板源码',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (v) => widget.onStyleChangedCoalesced(
+                st.updateTextElement(index, template: v),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '快捷插入参数（点击插入到光标处）',
+                style: textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  for (final item in _placeholderTokens)
+                    ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(item.$2, style: const TextStyle(fontSize: 11)),
+                      onPressed: () =>
+                          _insertPlaceholderAtCursor(index, item.$1, st),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
       ],
     );

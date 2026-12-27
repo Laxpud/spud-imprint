@@ -289,6 +289,7 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
                     line_height: 1.35,
                     letter_spacing: Length::px(0.0),
                     shadow: None,
+                    auto_contrast: false,
                 }),
                 ElementConfig::Logo(LogoElement {
                     id: Some("brand_logo".into()),
@@ -336,6 +337,7 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
                     line_height: 1.4,
                     letter_spacing: Length::px(0.0),
                     shadow: None,
+                    auto_contrast: false,
                 }),
             ],
         }),
@@ -374,6 +376,7 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
                 line_height: 1.3,
                 letter_spacing: Length::px(0.0),
                 shadow: None,
+                auto_contrast: false,
             })],
         }),
         "postcard-date-overlay" => Some(StyleBody {
@@ -419,9 +422,10 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
                 shadow: Some(TextShadowConfig {
                     offset_x: Length::ratio(0.0),
                     offset_y: Length::ratio(0.0015),
-                    blur_radius: Length::ratio(0.006),
-                    color: Color::new("#00000073"),
+                    blur_radius: Length::ratio(0.0045),
+                    color: Color::new("#00000080"),
                 }),
+                auto_contrast: true,
             })],
         }),
         "blurred-poster" => Some(StyleBody {
@@ -472,6 +476,7 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
                 line_height: 1.3,
                 letter_spacing: Length::px(0.0),
                 shadow: None,
+                auto_contrast: false,
             })],
         }),
         _ => None,

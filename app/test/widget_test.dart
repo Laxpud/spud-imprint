@@ -406,16 +406,52 @@ void main() {
       );
       expect(find.text('未保存修改'), findsOneWidget);
 
-      // Switch to 文案与 Logo tab, verify placeholder hint, searchable font picker & Chinese element name.
+      // Switch to 文案与 Logo tab, verify quick-add date watermark, date format dropdown,
+      // collapsible template source, searchable font picker & Chinese element name.
       await tester.tap(find.text('文案与 Logo'));
       await tester.pumpAndSettle();
       expect(find.text('相机信息'), findsOneWidget);
       await tester.tap(find.text('相机信息'));
       await tester.pumpAndSettle();
-      expect(find.text('快捷插入参数（点击插入到光标处）'), findsOneWidget);
       expect(find.text('字体'), findsOneWidget);
       expect(find.text('默认无衬线'), findsOneWidget);
 
+      // Expand collapsible source section at bottom.
+      final sourceTile = find.text('文字内容源码');
+      final elementsList = find.byType(ListView).last;
+      final elementsScrollable = find
+          .descendant(of: elementsList, matching: find.byType(Scrollable))
+          .first;
+      await tester.scrollUntilVisible(
+        sourceTile,
+        200,
+        scrollable: elementsScrollable,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(sourceTile);
+      await tester.pumpAndSettle();
+      expect(find.text('快捷插入参数（点击插入到光标处）'), findsOneWidget);
+
+      // Add a date watermark via quick button and pick spaced CJK date format.
+      final addDateBtn = find.text('日期水印');
+      await tester.scrollUntilVisible(
+        addDateBtn,
+        -250,
+        scrollable: elementsScrollable,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(addDateBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('日期格式'), findsOneWidget);
+      await tester.tap(find.textContaining('点分 · 胶片明信片'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2026 年 12 月 27 日'), findsOneWidget);
+      await tester.tap(find.textContaining('2026 年 12 月 27 日').last);
+      await tester.pumpAndSettle();
+
+      // Re-select 相机信息 to test searchable font picker.
+      await tester.tap(find.text('相机信息'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('默认无衬线'));
       await tester.pumpAndSettle();
       expect(find.text('选择字体'), findsOneWidget);
@@ -438,6 +474,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(bridge.savedPath, contains('gallery-bottom-bar.toml'));
       expect(bridge.savedStyleJson, contains('NotoSerifSC.ttf'));
+
+      // Verify config viewer shows Chinese comments and Copy button.
+      await tester.tap(find.text('查看配置'));
+      await tester.pumpAndSettle();
+      expect(find.text('当前样式配置'), findsOneWidget);
+      expect(find.text('复制配置'), findsOneWidget);
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
 
       // Batch export start and cancel.
       await tester.tap(find.text('批量导出'));

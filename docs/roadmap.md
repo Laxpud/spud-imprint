@@ -2,13 +2,14 @@
 
 ## 已完成里程碑
 
+- [阶段 2：Flutter 桌面工作台（Windows 优先）][completed-phase2]
 - [阶段 1：Rust 核心库与原生 CLI][completed-phase1]
 - [阶段 0：冻结旧原型与定义契约][completed-phase0]
 - [Python CLI 与 Tauri 原型（v0.1.0-python-prototype）][completed-v010]
 
 ## 当前里程碑
 
-- [阶段 2：Flutter 桌面工作台（Windows 优先）][current]
+当前无进行中的里程碑（待授权启动阶段 3）。
 
 ## 后续里程碑
 
@@ -39,7 +40,7 @@
 初步思路：评估优先调用系统字体、随包附带轻量字体或按需下载字体包的方案（替代当前仓库内的 `assets/fonts/NotoSerifSC-VF.ttf`）。
 待决问题：跨平台默认衬线/无衬线中文字体回退体验是否一致。
 
+[completed-phase2]: archive/milestone-2026-12-27-phase-2-flutter-desktop-workbench.md
 [completed-phase1]: archive/milestone-2026-12-27-phase-1-rust-core-and-cli.md
 [completed-phase0]: archive/milestone-2026-12-27-phase-0-freeze-and-schema.md
 [completed-v010]: archive/milestone-2026-12-27-python-cli-and-tauri-prototype.md
-[current]: ../TODO.md

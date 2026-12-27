@@ -46,6 +46,11 @@ Windows CLI 打包与冒烟验证见 [Windows CLI 打包验证](packaging.md)；
 - Flutter `3.50.4`（channel stable）/ Dart `3.14.4`
 - 已启用 `enable-windows-desktop`
 - Visual Studio 生成工具 2026（`18.5.2`）与 Windows 10 SDK（`10.0.26100.0`）已通过 `flutter doctor -v` 校验
+- Windows 开发者模式（符号链接支持）已启用，供 Cargokit 与 `file_selector` 等桌面插件使用。
+- 常用联调与验证命令：
+  - 修改 `crates/colophon-ffi/src/api/` 后在 `app/` 运行 `flutter_rust_bridge_codegen generate`
+  - `cargo test --workspace` 与 `cargo build -p colophon_ffi`（生成供 FFI 冒烟测试加载的 `target/debug/colophon_ffi.dll`）
+  - 在 `app/` 运行 `flutter analyze`、`flutter test` 与 `flutter build windows --debug`
 - Android SDK 留待阶段 3 移动端适配时按需安装。
 
 ## 二、文档维护与双语约定

@@ -46,15 +46,15 @@ flowchart LR
 | [gui/src/main.tsx](../../gui/src/main.tsx)、[gui/src-tauri/src/lib.rs](../../gui/src-tauri/src/lib.rs) | Tauri 2 + React/TS 最小桌面壳（仅选路径、调用 CLI 与展示日志） |
 | [tests/](../../tests/) | 单元测试与合成 EXIF fixture（覆盖 CLI、配置、校验、画布、元数据、文字与导出） |
 
-## 三、目标架构与阶段 1 已落地实现（Laxpud Colophon）
+## 三、目标架构与阶段 1/2 已落地实现（Laxpud Colophon）
 
-> **阶段 1 状态**：纯 Rust 核心库 `colophon-core` 与原生 CLI `colophon-cli` 已在 `crates/` 中落地并完成 21 项单元测试与集成测试；阶段 2 Flutter 跨端界面仍处于规划中。配置契约见 [v2 Schema 规格][spec-v2]，分阶段推进计划见 [路线图][roadmap]。
+> **阶段 1 / 2 状态**：纯 Rust 核心库 `colophon-core`、原生 CLI `colophon-cli`、FFI 桥接层 `colophon-ffi` 与 Windows 桌面端 Flutter 工作台 `app/` 均已落地并通过自动化测试与构建验证；多端扩展与发布流程（阶段 3）仍处于规划中。配置契约见 [v2 Schema 规格][spec-v2]，分阶段推进计划见 [路线图][roadmap]。
 
 ### 1. Rust 工作区源码映射（已落地）
 
 | 文件 | 职责 |
 | --- | --- |
-| [Cargo.toml](../../Cargo.toml) | Cargo Workspace 配置，聚合 `colophon-core` 与 `colophon-cli` |
+| [Cargo.toml](../../Cargo.toml) | Cargo Workspace 配置，聚合 `colophon-core`、`colophon-cli` 与 `colophon-ffi` |
 | [schema.rs](../../crates/colophon-core/src/schema.rs) | v2 配置数据模型（`style` / `profile` / `job`）、TOML/JSON 编解码与严格 `deny_unknown_fields` |
 | [validation.rs](../../crates/colophon-core/src/validation.rs) | 全量聚合校验与跨对象物理单位（`mm`/`pt` 仅限 `print`）规则 |
 | [geometry.rs](../../crates/colophon-core/src/geometry.rs) | `Print` / `Social` / `Video` / `Original` 几何求解器、有效 DPI 与非阻断告警结构 |
@@ -62,10 +62,24 @@ flowchart LR
 | [metadata.rs](../../crates/colophon-core/src/metadata.rs) | `kamadak-exif` 读取格式化与 `little_exif` 方向重置/隐私剥离策略 |
 | [color.rs](../../crates/colophon-core/src/color.rs) | `moxcms` 纯 Rust ICC 色彩空间转换（`srgb` / `preserve` / `custom`） |
 | [imaging.rs](../../crates/colophon-core/src/imaging.rs) | EXIF 自动旋转加载、`fast_image_resize` Lanczos3 缩放、可分离高斯模糊、`tiny-skia` 圆角与真 alpha 投影 |
-| [elements.rs](../../crates/colophon-core/src/elements.rs) | 模板插值与缺失省略、`cosmic-text` 多字重排版与文字阴影、`resvg` SVG 品牌 Logo 着色与分割线 |
+| [elements.rs](../../crates/colophon-core/src/elements.rs) | 模板插值与缺失省略、`cosmic-text` 多字重排版与文字阴影、`resvg` SVG 品牌 Logo 着色、分割线与渲染包围盒返回 |
 | [export.rs](../../crates/colophon-core/src/export.rs) | JPEG / PNG / WEBP / TIFF 导出、JFIF 与 PNG `pHYs` DPI 写入、ICC 嵌入与 JPEG 二分体积限制 |
-| [pipeline.rs](../../crates/colophon-core/src/pipeline.rs) | 单图导出与 `rayon` 并行 `(图片 × 规格)` 批处理编排 |
+| [pipeline.rs](../../crates/colophon-core/src/pipeline.rs) | 单图导出、同内核缩略图预览与 `rayon` 可取消并行 `(图片 × 规格)` 批处理编排 |
 | [main.rs](../../crates/colophon-cli/src/main.rs) | 原生 `colophon` CLI（`presets`、`validate`、`inspect-layout`、`render`、`run`） |
+| [core.rs](../../crates/colophon-ffi/src/api/core.rs) | `flutter_rust_bridge` v2 桥接接口（图片缓存、布局检视、缩略图预览、v2 TOML/JSON 读写与流式可取消批处理） |
+
+### 1.1 Flutter Windows 桌面工作台源码映射（阶段 2 已落地）
+
+| 文件 | 职责 |
+| --- | --- |
+| [flutter_rust_bridge.yaml](../../app/flutter_rust_bridge.yaml) | `flutter_rust_bridge_codegen` 配置（`colophon-ffi` → `app/lib/src/rust/`） |
+| [main.dart](../../app/lib/main.dart) | 桌面工作台入口、三栏状态编排、120ms 预览防抖、配置导入导出与批处理流控制 |
+| [colophon_bridge.dart](../../app/lib/src/bridge/colophon_bridge.dart) | `ColophonBridge` 抽象接口与 `FrbColophonBridge` 默认实现（便于 Widget 测试注入 Fake） |
+| [file_picker_service.dart](../../app/lib/src/services/file_picker_service.dart) | 基于 `file_selector` 的照片、目录、SVG 与 v2 配置读写对话框封装 |
+| [style_editor_model.dart](../../app/lib/src/models/style_editor_model.dart) | v2 `StyleBody` JSON 不可变编辑模型与拖拽像素偏移向 `ratio`/`px`/`mm`/`pt` 换算写回 |
+| [photo_list_sidebar.dart](../../app/lib/src/widgets/photo_list_sidebar.dart) | 左侧照片队列管理栏（添加照片、导入目录、清空与选中） |
+| [preview_canvas.dart](../../app/lib/src/widgets/preview_canvas.dart) | 同内核缩略图预览画布、输出尺寸/有效 DPI/EXIF/告警提示条与元素拖拽覆盖层 |
+| [inspector_panel.dart](../../app/lib/src/widgets/inspector_panel.dart) | 右侧三页签检查器（样式与规格、文案与 Logo 编辑、多规格并发导出与进度/取消） |
 
 ### 2. 容器与渲染一致性
 

@@ -7,7 +7,7 @@
 ## 当前状态
 
 - 当前仓库内可直接运行的实现是 Python + Pillow CLI（`v0.1.0-python-prototype`），以及 `gui/` 下的 Tauri 2 最小桌面原型，均已打 tag 冻结作为参考基线。
-- **Laxpud Colophon** 阶段 1（Rust 核心库 `crates/colophon-core` 与原生 `colophon-cli`）已完成，支持 v2 TOML/JSON 配置、打印/流媒体/视频/原图规格、ICC 色彩转换、EXIF 策略、`cosmic-text` 排版与 `resvg` SVG Logo；下一步计划接入 Flutter 跨端界面（阶段 2）。详见[架构说明](docs/tech/architecture.md)、[v2 配置与输出规格契约](docs/specs/spec-2026-12-27-config-schema.md)与[路线图](docs/roadmap.md)。
+- **Laxpud Colophon** 阶段 1（Rust 核心库 `crates/colophon-core` 与原生 `colophon-cli`）与阶段 2（通过 `crates/colophon-ffi` 与 `flutter_rust_bridge` 接入的 Windows 桌面 Flutter 工作台 `app/`）均已完成，支持 v2 TOML/JSON 配置、打印/流媒体/视频/原图规格、ICC 色彩转换、EXIF 策略、`cosmic-text` 排版、`resvg` SVG Logo、同内核实时缩略图预览、拖拽微调写回与可取消并发批量导出；下一步计划推进多端扩展与发布流程（阶段 3）。详见[架构说明](docs/tech/architecture.md)、[v2 配置与输出规格契约](docs/specs/spec-2026-12-27-config-schema.md)与[路线图](docs/roadmap.md)。
 
 ## 环境准备
 

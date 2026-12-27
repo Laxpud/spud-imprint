@@ -332,7 +332,7 @@ class StyleEditorState {
     if (stroke is Map<String, dynamic>) {
       final blur = _asMap(stroke['blur_radius']);
       final blurVal = (blur['value'] as num?)?.toDouble() ?? 0.0;
-      return blurVal > 0.0005 ? 'soft' : 'outline';
+      return blurVal > 0.001 ? 'soft' : 'outline';
     }
     if (el?['shadow'] is Map<String, dynamic>) return 'soft';
     return 'none';
@@ -420,30 +420,25 @@ class StyleEditorState {
         case 'scrim':
           el.remove('stroke');
           el['backdrop'] = {
-            'padding_x': {'unit': 'ratio', 'value': 0.024},
-            'padding_y': {'unit': 'ratio', 'value': 0.012},
-            'blur_radius': {'unit': 'ratio', 'value': 0.022},
-            'color': '#00000073',
+            'padding_x': {'unit': 'ratio', 'value': 0.014},
+            'padding_y': {'unit': 'ratio', 'value': 0.006},
+            'blur_radius': {'unit': 'ratio', 'value': 0.014},
+            'color': '#00000059',
           };
           el['shadow'] = {
             'offset_x': {'unit': 'ratio', 'value': 0.0},
-            'offset_y': {'unit': 'ratio', 'value': 0.0012},
-            'blur_radius': {'unit': 'ratio', 'value': 0.0035},
+            'offset_y': {'unit': 'ratio', 'value': 0.001},
+            'blur_radius': {'unit': 'ratio', 'value': 0.003},
             'color': '#00000066',
           };
           break;
         case 'outline':
           el.remove('backdrop');
+          el.remove('shadow');
           el['stroke'] = {
-            'width': {'unit': 'ratio', 'value': 0.0012},
-            'blur_radius': {'unit': 'px', 'value': 0.0},
-            'color': '#000000B8',
-          };
-          el['shadow'] = {
-            'offset_x': {'unit': 'ratio', 'value': 0.0},
-            'offset_y': {'unit': 'ratio', 'value': 0.0015},
-            'blur_radius': {'unit': 'ratio', 'value': 0.003},
-            'color': '#00000066',
+            'width': {'unit': 'ratio', 'value': 0.0009},
+            'blur_radius': {'unit': 'ratio', 'value': 0.0004},
+            'color': '#000000CC',
           };
           break;
       }

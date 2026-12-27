@@ -743,10 +743,12 @@ mod tests {
     fn preset_lists_match_core_builtins() {
         let styles = list_style_presets();
         let profiles = list_profile_presets();
-        assert_eq!(styles.len(), 3);
-        assert_eq!(profiles.len(), 4);
+        assert_eq!(styles.len(), 4);
+        assert_eq!(profiles.len(), 5);
         assert!(styles.iter().any(|s| s.id == "gallery-bottom-bar"));
+        assert!(styles.iter().any(|s| s.id == "postcard-date-overlay"));
         assert!(profiles.iter().any(|p| p.id == "print-4x6-300dpi"));
+        assert!(profiles.iter().any(|p| p.id == "print-canon-kp108in-300dpi"));
     }
 
     #[test]

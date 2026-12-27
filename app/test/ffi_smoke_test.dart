@@ -36,8 +36,13 @@ void main() {
 
       final styles = listStylePresets();
       final profiles = listProfilePresets();
-      expect(styles.length, 3);
-      expect(profiles.length, 4);
+      expect(styles.length, 4);
+      expect(profiles.length, 5);
+      expect(styles.any((s) => s.id == 'postcard-date-overlay'), isTrue);
+      expect(
+        profiles.any((p) => p.id == 'print-canon-kp108in-300dpi'),
+        isTrue,
+      );
 
       final upscaleProfileJson = getProfilePresetJson(
         id: 'print-4x6-300dpi',

@@ -1,0 +1,33 @@
+# Canon SELPHY KP-108IN Postcard Size (100 x 148 mm) @ 300 DPI -> 1181 x 1748 px
+# - auto_orient = true: 横图输出 1748x1181 px，竖图输出 1181x1748 px
+# - icc_policy = "srgb": 适配 SELPHY 驱动 / Photo Layout App 色彩解析
+# - 打印时请选择「无边距（Borderless）」模式，配合 postcard-date-overlay 的 6.5% 白边出血补偿
+
+schema_version = 2
+kind = "profile"
+
+[meta]
+id = "print-canon-kp108in-300dpi"
+name = "佳能 KP-108IN 明信片 300 DPI"
+description = "Canon SELPHY KP-108IN postcard (100x148 mm) print profile at 300 DPI in sRGB"
+
+[target]
+mode = "print"
+width_mm = 100.0
+height_mm = 148.0
+auto_orient = true
+dpi = 300
+min_effective_dpi = 240
+allow_upscale = false
+
+[color]
+icc_policy = "srgb"
+
+[metadata]
+auto_orient = true
+exif_policy = "preserve_all"
+
+[export]
+format = "jpeg"
+quality = 98
+write_dpi = true

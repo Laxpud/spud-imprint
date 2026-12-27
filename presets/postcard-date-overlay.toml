@@ -1,0 +1,57 @@
+# 明信片白边日期印（适配 Canon KP-108IN 无边距打印）
+# - 四边 padding ratio = 0.065（短边 100 mm 时为 6.5 mm），扣除约 1.5 mm 无边距出血后实物约 5 mm 白边
+# - 可在工作台拖拽或直接修改 anchor / offset 固定位置（例如改为 bottom_right）
+# - 日期模板支持：{date:%Y.%m.%d}（默认 2026.12.27）、{date:%b %d, %Y}、{date:%^b %d, %Y}、{date:%Y / %m / %d}、{date:%Y年%m月%d日}
+
+schema_version = 2
+kind = "style"
+
+[meta]
+id = "postcard-date-overlay"
+name = "明信片白边日期印"
+description = "Bleed-compensated 6.5% white border (5 mm visible after KP-108IN borderless crop) with Noto Serif date overlay"
+
+[frame]
+photo_fit = "contain"
+
+[frame.padding]
+top = { unit = "ratio", value = 0.065 }
+right = { unit = "ratio", value = 0.065 }
+bottom = { unit = "ratio", value = 0.065 }
+left = { unit = "ratio", value = 0.065 }
+
+[background]
+kind = "solid"
+color = "#FFFFFF"
+
+[photo]
+corner_radius = { unit = "px", value = 0 }
+
+[photo.shadow]
+enabled = false
+
+[[elements]]
+id = "date_overlay"
+kind = "text"
+zone = "canvas"
+anchor = "bottom_center"
+template = "{date:%Y.%m.%d}"
+missing_field_policy = "omit"
+placeholder = ""
+font_family = "assets/fonts/NotoSerifSC-VF.ttf"
+font_weight = 400
+font_size = { unit = "ratio", value = 0.022 }
+color = "#FAF8F5E6"
+align = "center"
+line_height = 1.3
+letter_spacing = { unit = "ratio", value = 0.0025 }
+
+[elements.offset]
+x = { unit = "ratio", value = 0.0 }
+y = { unit = "ratio", value = -0.095 }
+
+[elements.shadow]
+offset_x = { unit = "ratio", value = 0.0 }
+offset_y = { unit = "ratio", value = 0.0015 }
+blur_radius = { unit = "ratio", value = 0.006 }
+color = "#00000073"

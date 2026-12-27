@@ -9,7 +9,7 @@ use crate::schema::{
     LogoElement, LogoFallback, MetaConfig, MetadataConfig, MissingFieldPolicy, Offset2D,
     PaddingConfig, PhotoConfig, PhotoFit, PhotoShadowConfig, PrintTarget, ProfileBody, ProfileRef,
     SchemaError, SocialTarget, SolidBackground, StyleBody, StyleRef, TargetConfig, TextAlign,
-    TextElement, VideoTarget,
+    TextElement, TextShadowConfig, VideoTarget,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +43,11 @@ const BUILTIN_PROFILE_INFO: &[PresetInfo] = &[
         description: "4x6 inch (152.4x101.6 mm) print profile at 300 DPI with ICC preserved",
     },
     PresetInfo {
+        id: "print-canon-kp108in-300dpi",
+        name: "佳能 KP-108IN 明信片 300 DPI",
+        description: "Canon SELPHY KP-108IN postcard (100x148 mm) print profile at 300 DPI in sRGB",
+    },
+    PresetInfo {
         id: "print-a4-300dpi",
         name: "A4 300 DPI",
         description: "A4 (297x210 mm) print profile at 300 DPI with ICC preserved",
@@ -69,6 +74,11 @@ const BUILTIN_STYLE_INFO: &[PresetInfo] = &[
         id: "minimal-white",
         name: "极简白框",
         description: "Clean uniform white frame with centered date imprint",
+    },
+    PresetInfo {
+        id: "postcard-date-overlay",
+        name: "明信片白边日期印",
+        description: "Bleed-compensated 6.5% white border (5 mm visible after KP-108IN borderless crop) with Noto Serif date overlay",
     },
     PresetInfo {
         id: "blurred-poster",
@@ -106,6 +116,40 @@ pub fn builtin_profile(id: &str) -> Option<ProfileBody> {
             }),
             color: ColorConfig {
                 icc_policy: Some(IccPolicy::Preserve),
+                icc_profile_path: None,
+            },
+            metadata: MetadataConfig {
+                auto_orient: true,
+                exif_policy: Some(ExifPolicy::PreserveAll),
+            },
+            export: ExportConfig {
+                format: ExportFormat::Jpeg,
+                quality: 98,
+                write_dpi: Some(true),
+            },
+        }),
+        "print-canon-kp108in-300dpi" => Some(ProfileBody {
+            meta: Some(MetaConfig {
+                id: Some("print-canon-kp108in-300dpi".into()),
+                name: Some("佳能 KP-108IN 明信片 300 DPI".into()),
+                description: Some(
+                    "Canon SELPHY KP-108IN postcard (100x148 mm) print profile at 300 DPI in sRGB"
+                        .into(),
+                ),
+            }),
+            target: TargetConfig::Print(PrintTarget {
+                dpi: 300.0,
+                width_mm: Some(100.0),
+                height_mm: Some(148.0),
+                auto_orient: true,
+                aspect: None,
+                long_edge_mm: None,
+                short_edge_mm: None,
+                min_effective_dpi: 240.0,
+                allow_upscale: false,
+            }),
+            color: ColorConfig {
+                icc_policy: Some(IccPolicy::Srgb),
                 icc_profile_path: None,
             },
             metadata: MetadataConfig {
@@ -330,6 +374,54 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
                 line_height: 1.3,
                 letter_spacing: Length::px(0.0),
                 shadow: None,
+            })],
+        }),
+        "postcard-date-overlay" => Some(StyleBody {
+            meta: Some(MetaConfig {
+                id: Some("postcard-date-overlay".into()),
+                name: Some("明信片白边日期印".into()),
+                description: Some(
+                    "Bleed-compensated 6.5% white border (5 mm visible after KP-108IN borderless crop) with Noto Serif date overlay"
+                        .into(),
+                ),
+            }),
+            frame: FrameConfig {
+                padding: PaddingConfig {
+                    top: Length::ratio(0.065),
+                    right: Length::ratio(0.065),
+                    bottom: Length::ratio(0.065),
+                    left: Length::ratio(0.065),
+                },
+                photo_fit: PhotoFit::Contain,
+            },
+            background: BackgroundConfig::Solid(SolidBackground {
+                color: Color::new("#FFFFFF"),
+            }),
+            photo: PhotoConfig::default(),
+            elements: vec![ElementConfig::Text(TextElement {
+                id: Some("date_overlay".into()),
+                zone: LayoutZone::Canvas,
+                anchor: Anchor::BottomCenter,
+                offset: Offset2D {
+                    x: Length::ratio(0.0),
+                    y: Length::ratio(-0.095),
+                },
+                template: "{date:%Y.%m.%d}".into(),
+                missing_field_policy: MissingFieldPolicy::Omit,
+                placeholder: String::new(),
+                font_family: "assets/fonts/NotoSerifSC-VF.ttf".into(),
+                font_weight: 400,
+                font_size: Length::ratio(0.022),
+                color: Color::new("#FAF8F5E6"),
+                align: TextAlign::Center,
+                line_height: 1.3,
+                letter_spacing: Length::ratio(0.0025),
+                shadow: Some(TextShadowConfig {
+                    offset_x: Length::ratio(0.0),
+                    offset_y: Length::ratio(0.0015),
+                    blur_radius: Length::ratio(0.006),
+                    color: Color::new("#00000073"),
+                }),
             })],
         }),
         "blurred-poster" => Some(StyleBody {

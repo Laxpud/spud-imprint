@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -81,9 +82,9 @@ pub fn interpolate_template(
             cursor = close + 1;
 
             if let Some(value) = lookup_field(key, metadata, custom_vars) {
-                rendered.push_str(value);
+                rendered.push_str(&value);
             } else {
-                missing_fields.push(key.to_string());
+                missing_fields.push(normalize_missing_key(key));
                 had_missing = true;
                 match policy {
                     MissingFieldPolicy::Omit => {
@@ -299,7 +300,7 @@ fn render_text_element(
         .color(CosmicColor::rgba(color.r, color.g, color.b, color.a));
 
     let attrs = if letter_spacing_px.abs() > 0.01 {
-        attrs.letter_spacing(letter_spacing_px)
+        attrs.letter_spacing(letter_spacing_px / font_size_px)
     } else {
         attrs
     };
@@ -557,15 +558,14 @@ fn resolve_font_family(
     font_system: &mut FontSystem,
     font_family: &str,
 ) -> Result<Option<String>, ElementsError> {
-    let path = Path::new(font_family);
-    if !path.is_file() {
+    let Some(path) = locate_font_file(font_family) else {
         return Ok(None);
-    }
+    };
 
     let before_count = font_system.db().faces().count();
     font_system
         .db_mut()
-        .load_font_file(path)
+        .load_font_file(&path)
         .map_err(|e| ElementsError::FontLoad {
             path: path.display().to_string(),
             message: e.to_string(),
@@ -579,6 +579,45 @@ fn resolve_font_family(
         .and_then(|face| face.families.first())
         .map(|(name, _)| name.clone());
     Ok(name)
+}
+
+fn locate_font_file(font_family: &str) -> Option<PathBuf> {
+    let direct = Path::new(font_family);
+    if direct.is_file() {
+        return Some(direct.to_path_buf());
+    }
+    if !direct.is_relative() {
+        return None;
+    }
+
+    if let Ok(cwd) = std::env::current_dir() {
+        for ancestor in cwd.ancestors().take(6) {
+            let candidate = ancestor.join(direct);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            for ancestor in parent.ancestors().take(8) {
+                let candidate = ancestor.join(direct);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+
+    let workspace_candidate = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(direct);
+    if workspace_candidate.is_file() {
+        return Some(workspace_candidate);
+    }
+
+    None
 }
 
 fn find_logo_path(
@@ -701,30 +740,205 @@ fn compute_anchor_origin(
     (x + offset_x, y + offset_y)
 }
 
+fn normalize_missing_key(key: &str) -> String {
+    if key.starts_with("date:") {
+        "date".to_string()
+    } else if key.starts_with("datetime:") {
+        "datetime".to_string()
+    } else {
+        key.to_string()
+    }
+}
+
 fn lookup_field<'a>(
     key: &str,
     metadata: &'a PhotoMetadata,
     custom_vars: &'a BTreeMap<String, String>,
-) -> Option<&'a str> {
+) -> Option<Cow<'a, str>> {
     if let Some(custom_key) = key.strip_prefix("custom.") {
         return custom_vars
             .get(custom_key)
             .map(String::as_str)
-            .filter(|s| !s.is_empty());
+            .filter(|s| !s.is_empty())
+            .map(Cow::Borrowed);
+    }
+    if let Some(fmt) = key.strip_prefix("date:") {
+        return format_exif_date(metadata.date.as_deref(), metadata.datetime.as_deref(), fmt)
+            .map(Cow::Owned);
+    }
+    if let Some(fmt) = key.strip_prefix("datetime:") {
+        let raw_dt = metadata.datetime.as_deref()?;
+        return format_exif_date(None, Some(raw_dt), fmt).map(Cow::Owned);
     }
     match key {
-        "make" => metadata.make.as_deref(),
-        "model" => metadata.model.as_deref(),
-        "lens" => metadata.lens.as_deref(),
-        "focal_length" => metadata.focal_length.as_deref(),
-        "focal_length_35mm" => metadata.focal_length_35mm.as_deref(),
-        "aperture" => metadata.aperture.as_deref(),
-        "shutter_speed" => metadata.shutter_speed.as_deref(),
-        "iso" => metadata.iso.as_deref(),
-        "date" => metadata.date.as_deref(),
-        "datetime" => metadata.datetime.as_deref(),
+        "make" => metadata.make.as_deref().map(Cow::Borrowed),
+        "model" => metadata.model.as_deref().map(Cow::Borrowed),
+        "lens" => metadata.lens.as_deref().map(Cow::Borrowed),
+        "focal_length" => metadata.focal_length.as_deref().map(Cow::Borrowed),
+        "focal_length_35mm" => metadata.focal_length_35mm.as_deref().map(Cow::Borrowed),
+        "aperture" => metadata.aperture.as_deref().map(Cow::Borrowed),
+        "shutter_speed" => metadata.shutter_speed.as_deref().map(Cow::Borrowed),
+        "iso" => metadata.iso.as_deref().map(Cow::Borrowed),
+        "date" => metadata.date.as_deref().map(Cow::Borrowed),
+        "datetime" => metadata.datetime.as_deref().map(Cow::Borrowed),
         _ => None,
     }
+}
+
+struct ParsedDateTime {
+    year: u32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    second: u32,
+}
+
+fn parse_exif_datetime(date: Option<&str>, datetime: Option<&str>) -> Option<ParsedDateTime> {
+    let mut year = None;
+    let mut month = None;
+    let mut day = None;
+    let mut hour = 0u32;
+    let mut minute = 0u32;
+    let mut second = 0u32;
+
+    if let Some(dt_raw) = datetime {
+        let mut parts = dt_raw.trim().split_whitespace();
+        if let Some(d_part) = parts.next() {
+            if let Some((y, m, d)) = parse_date_triple(d_part) {
+                year = Some(y);
+                month = Some(m);
+                day = Some(d);
+            }
+        }
+        if let Some(t_part) = parts.next() {
+            let mut tp = t_part.split(':');
+            if let (Some(h), Some(mi), Some(s)) = (tp.next(), tp.next(), tp.next()) {
+                if let (Ok(hv), Ok(mv), Ok(sv)) = (
+                    h.parse::<u32>(),
+                    mi.parse::<u32>(),
+                    s.chars().take(2).collect::<String>().parse::<u32>(),
+                ) {
+                    if hv <= 23 && mv <= 59 && sv <= 59 {
+                        hour = hv;
+                        minute = mv;
+                        second = sv;
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(d_raw) = date {
+        if let Some((y, m, d)) = parse_date_triple(d_raw.trim()) {
+            year = Some(y);
+            month = Some(m);
+            day = Some(d);
+        }
+    }
+
+    Some(ParsedDateTime {
+        year: year?,
+        month: month?,
+        day: day?,
+        hour,
+        minute,
+        second,
+    })
+}
+
+fn parse_date_triple(raw: &str) -> Option<(u32, u32, u32)> {
+    let mut parts = if raw.contains('-') {
+        raw.split('-')
+    } else if raw.contains(':') {
+        raw.split(':')
+    } else {
+        return None;
+    };
+    let y: u32 = parts.next()?.parse().ok()?;
+    let m: u32 = parts.next()?.parse().ok()?;
+    let d: u32 = parts.next()?.parse().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    Some((y, m, d))
+}
+
+fn format_exif_date(date: Option<&str>, datetime: Option<&str>, fmt: &str) -> Option<String> {
+    const MONTHS_SHORT: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    const MONTHS_LONG: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+
+    let dt = parse_exif_datetime(date, datetime)?;
+    let month_idx = (dt.month - 1) as usize;
+    let mut out = String::with_capacity(fmt.len() + 8);
+    let mut chars = fmt.chars().peekable();
+
+    while let Some(ch) = chars.next() {
+        if ch != '%' {
+            out.push(ch);
+            continue;
+        }
+        match chars.next() {
+            Some('%') => out.push('%'),
+            Some('Y') => out.push_str(&format!("{:04}", dt.year)),
+            Some('y') => out.push_str(&format!("{:02}", dt.year % 100)),
+            Some('m') => out.push_str(&format!("{:02}", dt.month)),
+            Some('d') => out.push_str(&format!("{:02}", dt.day)),
+            Some('H') => out.push_str(&format!("{:02}", dt.hour)),
+            Some('M') => out.push_str(&format!("{:02}", dt.minute)),
+            Some('S') => out.push_str(&format!("{:02}", dt.second)),
+            Some('b') => out.push_str(MONTHS_SHORT[month_idx]),
+            Some('B') => out.push_str(MONTHS_LONG[month_idx]),
+            Some('-') => match chars.next() {
+                Some('m') => out.push_str(&dt.month.to_string()),
+                Some('d') => out.push_str(&dt.day.to_string()),
+                Some(other) => {
+                    out.push('%');
+                    out.push('-');
+                    out.push(other);
+                }
+                None => {
+                    out.push('%');
+                    out.push('-');
+                }
+            },
+            Some('^') => match chars.next() {
+                Some('b') => out.push_str(&MONTHS_SHORT[month_idx].to_ascii_uppercase()),
+                Some('B') => out.push_str(&MONTHS_LONG[month_idx].to_ascii_uppercase()),
+                Some(other) => {
+                    out.push('%');
+                    out.push('^');
+                    out.push(other);
+                }
+                None => {
+                    out.push('%');
+                    out.push('^');
+                }
+            },
+            Some(other) => {
+                out.push('%');
+                out.push(other);
+            }
+            None => out.push('%'),
+        }
+    }
+
+    Some(out)
 }
 
 fn strip_dangling_prefix(rendered: &mut String, key: &str) {

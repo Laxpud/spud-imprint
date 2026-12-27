@@ -14,9 +14,59 @@ fn presets_lists_builtin_styles_and_profiles() {
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("gallery-bottom-bar"));
+    assert!(stdout.contains("postcard-date-overlay"));
     assert!(stdout.contains("print-4x6-300dpi"));
+    assert!(stdout.contains("print-canon-kp108in-300dpi"));
     assert!(stdout.contains("social-2048-srgb"));
     assert!(stdout.contains("video-4k-16x9"));
+}
+
+#[test]
+fn validate_accepts_kp108in_preset_toml_files() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let profile_path = root.join("presets/print-canon-kp108in-300dpi.toml");
+    let style_path = root.join("presets/postcard-date-overlay.toml");
+    let job_path = root.join("presets/job-canon-kp108in.toml");
+
+    let profile_ok = Command::new(colophon_bin())
+        .args([
+            "validate",
+            profile_path.to_str().unwrap(),
+            "--style",
+            style_path.to_str().unwrap(),
+        ])
+        .output()
+        .expect("validate kp108in profile");
+    assert!(
+        profile_ok.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&profile_ok.stderr)
+    );
+
+    let style_ok = Command::new(colophon_bin())
+        .args([
+            "validate",
+            style_path.to_str().unwrap(),
+            "--profile",
+            profile_path.to_str().unwrap(),
+        ])
+        .output()
+        .expect("validate postcard style");
+    assert!(
+        style_ok.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&style_ok.stderr)
+    );
+
+    let job_ok = Command::new(colophon_bin())
+        .args(["validate", job_path.to_str().unwrap()])
+        .output()
+        .expect("validate kp108in job");
+    assert!(
+        job_ok.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&job_ok.stderr)
+    );
 }
 
 #[test]

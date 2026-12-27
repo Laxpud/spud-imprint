@@ -1,0 +1,14 @@
+# Canon KP-108IN 明信片打印批处理作业模板
+# 使用前请修改 [io] 中的 input / output 路径，然后执行：
+#   colophon run --job presets/job-canon-kp108in.toml
+
+schema_version = 2
+kind = "job"
+style = "postcard-date-overlay"
+profiles = ["print-canon-kp108in-300dpi"]
+
+[io]
+input = "./local/real-tests/input"
+output = "./local/real-tests/output"
+filename_template = "{stem}_{profile}"
+overwrite = false

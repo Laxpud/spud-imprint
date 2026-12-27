@@ -5,11 +5,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use colophon_core::{
     builtin_profile, builtin_style, interpolate_template, render_elements_rgba,
-    render_single_with_options, solve_layout, Anchor, BackgroundConfig, Color, DividerElement,
-    DividerOrientation, ElementConfig, FrameConfig, LayoutZone, Length, LogoElement, LogoFallback,
-    MissingFieldPolicy, Offset2D, PaddingConfig, PhotoConfig, PhotoFit, PhotoMetadata,
-    RenderOptions, SolidBackground, StyleBody, TextAlign, TextElement, TextShadowConfig,
-    WarningCode,
+    render_elements_rgba_with_bounds, render_single_with_options, solve_layout, Anchor,
+    BackgroundConfig, Color, DividerElement, DividerOrientation, ElementConfig, FrameConfig,
+    LayoutZone, Length, LogoElement, LogoFallback, MissingFieldPolicy, Offset2D, PaddingConfig,
+    PhotoConfig, PhotoFit, PhotoMetadata, RenderOptions, SolidBackground, StyleBody, TextAlign,
+    TextElement, TextShadowConfig, WarningCode,
 };
 use image::{Rgba, RgbaImage};
 
@@ -300,4 +300,135 @@ fn renders_multiline_centered_text_with_shadow() {
         })
         .count();
     assert!(drawn > 100, "expected drawn text pixels, got {drawn}");
+}
+
+#[test]
+fn interpolate_template_supports_date_format_specifiers() {
+    let meta = PhotoMetadata {
+        date: Some("2026-12-27".into()),
+        datetime: Some("2026:12:27 19:38:12".into()),
+        has_exif: true,
+        ..PhotoMetadata::default()
+    };
+    let custom = BTreeMap::new();
+
+    let cases = [
+        ("{date}", "2026-12-27"),
+        ("{date:%Y.%m.%d}", "2026.12.27"),
+        ("{date:%b %d, %Y}", "Dec 27, 2026"),
+        ("{date:%^b %d, %Y}", "DEC 27, 2026"),
+        ("{date:%Y / %m / %d}", "2026 / 12 / 27"),
+        ("{date:%Y年%m月%d日}", "2026年12月27日"),
+        ("{date:100%% %Y}", "100% 2026"),
+        ("{datetime:%Y.%m.%d %H:%M}", "2026.12.27 19:38"),
+    ];
+    for (tpl, expected) in cases {
+        let out = interpolate_template(tpl, &meta, &custom, MissingFieldPolicy::Omit, "");
+        assert_eq!(out.text, expected, "template: {tpl}");
+        assert!(out.missing_fields.is_empty(), "template: {tpl}");
+    }
+
+    let single_digit = PhotoMetadata {
+        date: Some("2026-01-05".into()),
+        has_exif: true,
+        ..PhotoMetadata::default()
+    };
+    let out = interpolate_template(
+        "{date:%Y.%-m.%-d}",
+        &single_digit,
+        &custom,
+        MissingFieldPolicy::Omit,
+        "",
+    );
+    assert_eq!(out.text, "2026.1.5");
+
+    let missing = PhotoMetadata::default();
+    let miss_out = interpolate_template(
+        "{date:%Y.%m.%d}",
+        &missing,
+        &custom,
+        MissingFieldPolicy::Omit,
+        "",
+    );
+    assert_eq!(miss_out.text, "");
+    assert_eq!(miss_out.missing_fields, vec!["date".to_string()]);
+}
+
+#[test]
+fn renders_kp108in_postcard_preset_landscape_portrait_and_missing_exif() {
+    let style = builtin_style("postcard-date-overlay").expect("postcard style");
+    let profile = builtin_profile("print-canon-kp108in-300dpi").expect("kp108in profile");
+
+    // Landscape 3:2 -> 1748x1181 canvas with 6.5% bleed-compensated border (~77 px).
+    let landscape_layout = solve_layout(3000, 2000, &style, &profile).expect("landscape layout");
+    assert_eq!(landscape_layout.canvas_width, 1748);
+    assert_eq!(landscape_layout.canvas_height, 1181);
+    assert_eq!(landscape_layout.top_bar.height, 77);
+    assert_eq!(landscape_layout.bottom_bar.height, 77);
+    assert_eq!(landscape_layout.left_bar.width, 77);
+    assert_eq!(landscape_layout.right_bar.width, 77);
+
+    // Portrait 2:3 -> auto-oriented to 1181x1748 canvas with 6.5% border (77 px).
+    let portrait_layout = solve_layout(2000, 3000, &style, &profile).expect("portrait layout");
+    assert_eq!(portrait_layout.canvas_width, 1181);
+    assert_eq!(portrait_layout.canvas_height, 1748);
+    assert_eq!(portrait_layout.top_bar.height, 77);
+    assert_eq!(portrait_layout.bottom_bar.height, 77);
+    assert_eq!(portrait_layout.left_bar.width, 77);
+    assert_eq!(portrait_layout.right_bar.width, 77);
+
+    // Render date overlay onto a dark photo canvas and verify Noto Serif shaping & EM letter spacing.
+    let mut canvas = RgbaImage::from_pixel(
+        landscape_layout.canvas_width,
+        landscape_layout.canvas_height,
+        Rgba([255, 255, 255, 255]),
+    );
+    let pr = landscape_layout.photo_rect;
+    for y in pr.y as u32..(pr.y as u32 + pr.height) {
+        for x in pr.x as u32..(pr.x as u32 + pr.width) {
+            canvas.put_pixel(x, y, Rgba([24, 30, 38, 255]));
+        }
+    }
+    let meta = PhotoMetadata {
+        date: Some("2026-12-27".into()),
+        datetime: Some("2026:12:27 19:38:12".into()),
+        has_exif: true,
+        ..PhotoMetadata::default()
+    };
+    let (warnings, boxes) = render_elements_rgba_with_bounds(
+        &mut canvas,
+        &style,
+        &landscape_layout,
+        &meta,
+        &BTreeMap::new(),
+        &[],
+    )
+    .expect("render date overlay");
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    assert_eq!(boxes.len(), 1);
+    let rect = boxes[0].rect;
+    assert!(
+        rect.width >= 80 && rect.width <= 350,
+        "expected sane date bounding box width (EM letter-spacing), got {rect:?}"
+    );
+    assert!(rect.y >= pr.y && rect.y + rect.height as i32 <= pr.y + pr.height as i32);
+
+    // White border edge pixel must remain white.
+    assert_eq!(canvas.get_pixel(5, 5), &Rgba([255, 255, 255, 255]));
+
+    // Missing EXIF date emits MissingExifFields("date") and skips drawing.
+    let (miss_warnings, miss_boxes) = render_elements_rgba_with_bounds(
+        &mut canvas,
+        &style,
+        &landscape_layout,
+        &PhotoMetadata::default(),
+        &BTreeMap::new(),
+        &[],
+    )
+    .expect("render missing exif");
+    assert!(miss_boxes.is_empty());
+    assert!(miss_warnings.iter().any(|w| matches!(
+        &w.code,
+        WarningCode::MissingExifFields { fields, .. } if fields == &vec!["date".to_string()]
+    )));
 }

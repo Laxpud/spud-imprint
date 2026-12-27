@@ -230,15 +230,9 @@ class StyleEditorState {
       'letter_spacing': {'unit': 'ratio', 'value': 0.0025},
       'shadow': {
         'offset_x': {'unit': 'ratio', 'value': 0.0},
-        'offset_y': {'unit': 'ratio', 'value': 0.0012},
-        'blur_radius': {'unit': 'ratio', 'value': 0.0035},
-        'color': '#00000066',
-      },
-      'backdrop': {
-        'padding_x': {'unit': 'ratio', 'value': 0.024},
-        'padding_y': {'unit': 'ratio', 'value': 0.012},
-        'blur_radius': {'unit': 'ratio', 'value': 0.022},
-        'color': '#00000073',
+        'offset_y': {'unit': 'ratio', 'value': 0.001},
+        'blur_radius': {'unit': 'ratio', 'value': 0.006},
+        'color': '#0000008C',
       },
       'auto_contrast': false,
       'contrast_mode': 'off',
@@ -339,7 +333,7 @@ class StyleEditorState {
     if (stroke is Map<String, dynamic>) {
       final blur = _asMap(stroke['blur_radius']);
       final blurVal = (blur['value'] as num?)?.toDouble() ?? 0.0;
-      return blurVal > 0.0005 ? 'glyph_halo' : 'outline';
+      return blurVal > 0.0005 ? 'soft' : 'outline';
     }
     if (el?['shadow'] is Map<String, dynamic>) return 'soft';
     return 'none';
@@ -420,9 +414,9 @@ class StyleEditorState {
           el.remove('stroke');
           el['shadow'] = {
             'offset_x': {'unit': 'ratio', 'value': 0.0},
-            'offset_y': {'unit': 'ratio', 'value': 0.0015},
-            'blur_radius': {'unit': 'ratio', 'value': 0.0045},
-            'color': '#00000080',
+            'offset_y': {'unit': 'ratio', 'value': 0.001},
+            'blur_radius': {'unit': 'ratio', 'value': 0.006},
+            'color': '#0000008C',
           };
           break;
         case 'scrim':
@@ -438,15 +432,6 @@ class StyleEditorState {
             'offset_y': {'unit': 'ratio', 'value': 0.0012},
             'blur_radius': {'unit': 'ratio', 'value': 0.0035},
             'color': '#00000066',
-          };
-          break;
-        case 'glyph_halo':
-          el.remove('backdrop');
-          el.remove('shadow');
-          el['stroke'] = {
-            'width': {'unit': 'ratio', 'value': 0.0012},
-            'blur_radius': {'unit': 'ratio', 'value': 0.0026},
-            'color': '#000000B3',
           };
           break;
         case 'outline':

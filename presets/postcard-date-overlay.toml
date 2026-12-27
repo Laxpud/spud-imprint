@@ -54,12 +54,6 @@ y = { unit = "ratio", value = -0.095 }
 
 [elements.shadow]
 offset_x = { unit = "ratio", value = 0.0 }
-offset_y = { unit = "ratio", value = 0.0012 }
-blur_radius = { unit = "ratio", value = 0.0035 }
-color = "#00000066"
-
-[elements.backdrop]
-padding_x = { unit = "ratio", value = 0.024 }
-padding_y = { unit = "ratio", value = 0.012 }
-blur_radius = { unit = "ratio", value = 0.022 }
-color = "#00000073"
+offset_y = { unit = "ratio", value = 0.001 }
+blur_radius = { unit = "ratio", value = 0.006 }
+color = "#0000008C"

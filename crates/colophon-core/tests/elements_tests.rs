@@ -9,7 +9,8 @@ use colophon_core::{
     BackgroundConfig, Color, DividerElement, DividerOrientation, ElementConfig, FrameConfig,
     LayoutZone, Length, LogoElement, LogoFallback, MissingFieldPolicy, Offset2D, PaddingConfig,
     PhotoConfig, PhotoFit, PhotoMetadata, RenderOptions, SolidBackground, StyleBody, TextAlign,
-    TextContrastMode, TextElement, TextShadowConfig, TextStrokeConfig, WarningCode,
+    TextBackdropConfig, TextContrastMode, TextElement, TextShadowConfig, TextStrokeConfig,
+    WarningCode,
 };
 use image::{Rgba, RgbaImage};
 
@@ -540,11 +541,20 @@ fn feathered_backdrop_outline_and_per_char_contrast_handle_split_background() {
         img
     };
 
-    // 1. Default feathered scrim gently darkens the bright side right behind text while leaving far sky white.
+    // 1. Feathered scrim gently darkens the bright side right behind text while leaving far sky white.
+    let mut scrim_style = base_style.clone();
+    if let ElementConfig::Text(ref mut el) = scrim_style.elements[0] {
+        el.backdrop = Some(TextBackdropConfig {
+            padding_x: Length::ratio(0.024),
+            padding_y: Length::ratio(0.012),
+            blur_radius: Length::ratio(0.022),
+            color: Color::new("#00000073"),
+        });
+    }
     let mut scrim_canvas = make_split();
     let (_, scrim_boxes) = render_elements_rgba_with_bounds(
         &mut scrim_canvas,
-        &base_style,
+        &scrim_style,
         &layout,
         &meta,
         &BTreeMap::new(),

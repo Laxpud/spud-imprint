@@ -434,7 +434,7 @@ void main() {
 
       // Verify readability options (feathered scrim, outline, per-char auto-contrast)
       // and amber swatch parsing (#F4A261E6 must be orange, not purple).
-      expect(find.text('轮廓暗晕'), findsOneWidget);
+      expect(find.text('柔和阴影'), findsOneWidget);
       expect(find.text('羽化暗晕'), findsOneWidget);
       expect(find.text('清晰描边'), findsOneWidget);
       expect(find.text('逐字'), findsOneWidget);

@@ -157,7 +157,6 @@ InputDecoration _filledDecoration(
 const _readabilityOptions = <(String, String)>[
   ('none', '无'),
   ('soft', '柔和阴影'),
-  ('glyph_halo', '轮廓暗晕'),
   ('scrim', '羽化暗晕'),
   ('outline', '清晰描边'),
 ];

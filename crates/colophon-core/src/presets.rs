@@ -9,7 +9,7 @@ use crate::schema::{
     LogoElement, LogoFallback, MetaConfig, MetadataConfig, MissingFieldPolicy, Offset2D,
     PaddingConfig, PhotoConfig, PhotoFit, PhotoShadowConfig, PrintTarget, ProfileBody, ProfileRef,
     SchemaError, SocialTarget, SolidBackground, StyleBody, StyleRef, TargetConfig, TextAlign,
-    TextElement, TextBackdropConfig, TextContrastMode, TextShadowConfig, VideoTarget,
+    TextElement, TextContrastMode, TextShadowConfig, VideoTarget,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -430,18 +430,13 @@ pub fn builtin_style(id: &str) -> Option<StyleBody> {
                 letter_spacing: Length::ratio(0.0025),
                 shadow: Some(TextShadowConfig {
                     offset_x: Length::ratio(0.0),
-                    offset_y: Length::ratio(0.0012),
-                    blur_radius: Length::ratio(0.0035),
-                    color: Color::new("#00000066"),
+                    offset_y: Length::ratio(0.001),
+                    blur_radius: Length::ratio(0.006),
+                    color: Color::new("#0000008C"),
                 }),
                 auto_contrast: false,
                 contrast_mode: TextContrastMode::Off,
-                backdrop: Some(TextBackdropConfig {
-                    padding_x: Length::ratio(0.024),
-                    padding_y: Length::ratio(0.012),
-                    blur_radius: Length::ratio(0.022),
-                    color: Color::new("#00000073"),
-                }),
+                backdrop: None,
                 stroke: None,
             })],
         }),

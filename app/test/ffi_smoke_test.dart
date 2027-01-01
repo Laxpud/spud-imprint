@@ -5,10 +5,17 @@ import 'package:colophon_app/src/rust/frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+String _defaultFfiLibraryPath() {
+  if (Platform.isWindows) return '../target/debug/colophon_ffi.dll';
+  if (Platform.isMacOS) return '../target/debug/libcolophon_ffi.dylib';
+  return '../target/debug/libcolophon_ffi.so';
+}
+
 void main() {
   final dllPath =
+      Platform.environment['COLOPHON_FFI_LIB'] ??
       Platform.environment['COLOPHON_FFI_DLL'] ??
-      '../target/debug/colophon_ffi.dll';
+      _defaultFfiLibraryPath();
   final dllFile = File(dllPath);
   final fixtureFile = File('../tests/fixtures/sample_exif.jpg');
 

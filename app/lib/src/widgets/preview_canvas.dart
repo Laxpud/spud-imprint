@@ -17,6 +17,7 @@ class PreviewCanvas extends StatefulWidget {
     required this.selectedElementIndex,
     required this.onSelectElement,
     required this.onDragElementEnd,
+    this.compact = false,
   });
 
   final PreviewResultDto? preview;
@@ -28,6 +29,7 @@ class PreviewCanvas extends StatefulWidget {
   final ValueChanged<int?> onSelectElement;
   final void Function(int index, double dxPreviewPx, double dyPreviewPx)
   onDragElementEnd;
+  final bool compact;
 
   @override
   State<PreviewCanvas> createState() => _PreviewCanvasState();
@@ -52,10 +54,77 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
         .where((n) => n.severity == NoticeSeverity.info)
         .toList();
 
+    final noticeWidgets = <Widget>[
+      if (warningNotices.isNotEmpty) ...[
+        for (final notice in warningNotices)
+          Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: EdgeInsets.symmetric(
+              horizontal: widget.compact ? 8 : 10,
+              vertical: widget.compact ? 5 : 7,
+            ),
+            decoration: BoxDecoration(
+              color: colorScheme.errorContainer,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  size: 16,
+                  color: colorScheme.onErrorContainer,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    notice.message,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onErrorContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+      if (infoNotices.isNotEmpty)
+        Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: widget.compact ? 8 : 10,
+            vertical: widget.compact ? 5 : 7,
+          ),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.75,
+            ),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline,
+                size: 16,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  infoNotices.map((n) => n.message).join(' · '),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+    ];
+
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(widget.compact ? 10 : 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -63,78 +132,27 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
               layout: activeLayout,
               metadata: widget.preview?.metadata,
               loading: widget.loading,
+              compact: widget.compact,
               onOpenFullscreen: widget.preview == null
                   ? null
                   : () => _openFullscreen(context, widget.preview!),
             ),
-            if (warningNotices.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              for (final notice in warningNotices)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 6),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colorScheme.errorContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.warning_amber_rounded,
-                        size: 16,
-                        color: colorScheme.onErrorContainer,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          notice.message,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onErrorContainer,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-            if (infoNotices.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest.withValues(
-                    alpha: 0.75,
-                  ),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.info_outline,
-                      size: 16,
-                      color: colorScheme.onSurfaceVariant,
+            if (noticeWidgets.isNotEmpty) ...[
+              SizedBox(height: widget.compact ? 6 : 10),
+              if (widget.compact)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 84),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: noticeWidgets,
                     ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        infoNotices.map((n) => n.message).join(' · '),
-                        style: textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+                  ),
+                )
+              else
+                ...noticeWidgets,
             ],
-            const SizedBox(height: 12),
+            SizedBox(height: widget.compact ? 8 : 12),
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
@@ -172,32 +190,42 @@ class _PreviewCanvasState extends State<PreviewCanvas> {
     final preview = widget.preview;
     if (preview == null) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.photo_size_select_actual_outlined,
-              size: 48,
-              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              widget.selectedPhotoPath == null
-                  ? '请先在左侧添加并选择一张照片查看实时预览'
-                  : '正在生成预览缩略图...',
-              style: textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: widget.compact ? 8 : 16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.photo_size_select_actual_outlined,
+                size: widget.compact ? 36 : 48,
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
               ),
-            ),
-          ],
+              SizedBox(height: widget.compact ? 8 : 12),
+              Text(
+                widget.selectedPhotoPath == null
+                    ? (widget.compact
+                          ? '点击上方按钮添加并选择照片查看实时预览'
+                          : '请先在左侧添加并选择一张照片查看实时预览')
+                    : '正在生成预览缩略图...',
+                textAlign: TextAlign.center,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final availW = math.max(constraints.maxWidth - 32, 1.0);
-        final availH = math.max(constraints.maxHeight - 32, 1.0);
+        final inset = widget.compact ? 22.0 : 32.0;
+        final availW = math.max(constraints.maxWidth - inset, 1.0);
+        final availH = math.max(constraints.maxHeight - inset, 1.0);
         final imgRatio =
             preview.previewWidth / math.max(preview.previewHeight, 1);
 
@@ -512,12 +540,14 @@ class _MetricsHeader extends StatelessWidget {
     required this.metadata,
     required this.loading,
     required this.onOpenFullscreen,
+    this.compact = false,
   });
 
   final LayoutInspectionDto? layout;
   final PhotoMetadataDto? metadata;
   final bool loading;
   final VoidCallback? onOpenFullscreen;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -553,28 +583,32 @@ class _MetricsHeader extends StatelessWidget {
           children: [
             Expanded(
               child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
+                spacing: compact ? 6 : 8,
+                runSpacing: compact ? 4 : 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   _ChipBadge(
                     label: '输出',
                     value: '${layout!.canvasWidth} × ${layout!.canvasHeight} px',
+                    compact: compact,
                   ),
                   _ChipBadge(
                     label: '照片',
                     value:
                         '${layout!.photoRect.width} × ${layout!.photoRect.height} px',
+                    compact: compact,
                   ),
                   if (layout!.targetDpi != null)
                     _ChipBadge(
                       label: '目标 DPI',
                       value: layout!.targetDpi!.toStringAsFixed(0),
+                      compact: compact,
                     ),
                   if (effDpi != null)
                     _ChipBadge(
                       label: '有效 DPI',
                       value: effDpi.toStringAsFixed(1),
+                      compact: compact,
                       background: hasLowDpiWarning
                           ? colorScheme.errorContainer
                           : colorScheme.primaryContainer,
@@ -601,7 +635,7 @@ class _MetricsHeader extends StatelessWidget {
           ],
         ),
         if (exifSummary.isNotEmpty) ...[
-          const SizedBox(height: 6),
+          SizedBox(height: compact ? 4 : 6),
           Text(
             exifSummary,
             style: textTheme.bodySmall?.copyWith(
@@ -639,12 +673,14 @@ class _ChipBadge extends StatelessWidget {
     required this.value,
     this.background,
     this.foreground,
+    this.compact = false,
   });
 
   final String label;
   final String value;
   final Color? background;
   final Color? foreground;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -654,14 +690,18 @@ class _ChipBadge extends StatelessWidget {
     final fg = foreground ?? colorScheme.onSurface;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 7 : 10,
+        vertical: compact ? 3 : 5,
+      ),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(8),
       ),
       child: RichText(
         text: TextSpan(
-          style: textTheme.labelMedium?.copyWith(color: fg),
+          style: (compact ? textTheme.labelSmall : textTheme.labelMedium)
+              ?.copyWith(color: fg),
           children: [
             TextSpan(
               text: '$label ',

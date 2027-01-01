@@ -1,5 +1,7 @@
 import 'package:file_selector/file_selector.dart';
 
+export 'media_storage_service.dart';
+
 /// Abstraction over native OS file/directory dialogs so widget tests can inject fakes.
 abstract class FilePickerService {
   Future<List<String>> pickImages();

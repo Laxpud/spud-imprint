@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +9,7 @@ import 'src/bridge/colophon_bridge.dart';
 import 'src/models/style_editor_model.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/services/file_picker_service.dart';
+import 'src/utils/platform_ux.dart';
 import 'src/utils/toml_commenter.dart';
 import 'src/widgets/inspector_panel.dart';
 import 'src/widgets/photo_list_sidebar.dart';
@@ -23,28 +26,31 @@ class ColophonApp extends StatelessWidget {
     super.key,
     this.bridge = const FrbColophonBridge(),
     this.filePicker = const FlutterFilePickerService(),
+    this.mediaStorage,
+    this.targetPlatform,
   });
 
   final ColophonBridge bridge;
   final FilePickerService filePicker;
+  final MediaStorageService? mediaStorage;
+  final TargetPlatform? targetPlatform;
 
   @override
   Widget build(BuildContext context) {
+    final platform = targetPlatform ?? defaultTargetPlatform;
+    final resolvedStorage =
+        mediaStorage ?? FilePickerMediaStorageAdapter(filePicker);
+
     return MaterialApp(
       title: 'Laxpud Colophon',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        fontFamily: 'Microsoft YaHei UI',
-        fontFamilyFallback: const [
-          'Microsoft YaHei',
-          'Segoe UI',
-          'PingFang SC',
-          'Noto Sans SC',
-        ],
-        colorScheme: .fromSeed(seedColor: const Color(0xFF2B5B84)),
+      theme: buildColophonTheme(platform: platform),
+      home: WorkbenchPage(
+        bridge: bridge,
+        filePicker: filePicker,
+        mediaStorage: resolvedStorage,
+        targetPlatform: platform,
       ),
-      home: WorkbenchPage(bridge: bridge, filePicker: filePicker),
     );
   }
 }
@@ -53,11 +59,15 @@ class WorkbenchPage extends StatefulWidget {
   const WorkbenchPage({
     super.key,
     required this.bridge,
-    required this.filePicker,
+    this.filePicker = const FlutterFilePickerService(),
+    this.mediaStorage,
+    this.targetPlatform,
   });
 
   final ColophonBridge bridge;
   final FilePickerService filePicker;
+  final MediaStorageService? mediaStorage;
+  final TargetPlatform? targetPlatform;
 
   @override
   State<WorkbenchPage> createState() => _WorkbenchPageState();
@@ -73,7 +83,23 @@ const _previewResolutionOptions = <(int, String, String)>[
 class _WorkbenchPageState extends State<WorkbenchPage> {
   static const int _maxHistoryLength = 80;
 
+  static const _compactTabTitles = <String>[
+    '样式与规格',
+    '文案与 Logo',
+    '批量导出',
+  ];
+
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
   int _previewMaxEdgePx = 2000;
+  int _compactTabIndex = 0;
+  bool _compactInspectorExpanded = true;
+
+  MediaStorageService get _storage =>
+      widget.mediaStorage ?? FilePickerMediaStorageAdapter(widget.filePicker);
+
+  TargetPlatform get _platform =>
+      widget.targetPlatform ?? Theme.of(context).platform;
 
   late final List<PresetSummary> _styles;
   late final List<PresetSummary> _profiles;
@@ -281,7 +307,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 
   Future<void> _addImages() async {
     try {
-      final paths = await widget.filePicker.pickImages();
+      final paths = await _storage.pickImages();
       if (paths.isEmpty || !mounted) return;
       _appendPhotos(paths);
     } catch (err) {
@@ -290,8 +316,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   }
 
   Future<void> _addDirectory() async {
+    if (!_storage.capabilities.supportsDirectoryImport) return;
     try {
-      final dir = await widget.filePicker.pickDirectory(
+      final dir = await _storage.pickDirectory(
         confirmButtonText: '导入目录',
       );
       if (dir == null || !mounted) return;
@@ -333,6 +360,17 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       _selectedPhotoPath = path;
     });
     _scheduleRender(immediate: true);
+  }
+
+  void _selectAdjacentPhoto(int delta) {
+    if (_photos.length < 2) return;
+    final currentIdx = _selectedPhotoPath == null
+        ? 0
+        : _photos.indexOf(_selectedPhotoPath!);
+    final nextIdx =
+        ((currentIdx < 0 ? 0 : currentIdx) + delta) % _photos.length;
+    final normalized = nextIdx < 0 ? nextIdx + _photos.length : nextIdx;
+    _selectPhoto(_photos[normalized]);
   }
 
   void _selectStylePreset(String id) {
@@ -377,8 +415,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   }
 
   Future<void> _importStyleConfig() async {
+    if (!_storage.capabilities.supportsStyleConfigFiles) return;
     try {
-      final path = await widget.filePicker.pickOpenStyleConfig();
+      final path = await _storage.pickOpenStyleConfig();
       if (path == null || !mounted) return;
       final json = widget.bridge.loadStyleConfig(path);
       final parsed = StyleEditorState.fromJsonString(json);
@@ -397,8 +436,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   }
 
   Future<void> _saveStyleConfig() async {
+    if (!_storage.capabilities.supportsStyleConfigFiles) return;
     try {
-      final path = await widget.filePicker.pickSaveStyleConfig(
+      final path = await _storage.pickSaveStyleConfig(
         suggestedName: '$_selectedStylePresetId.toml',
       );
       if (path == null || !mounted) return;
@@ -434,17 +474,26 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         activeProfile: activeProfile,
         layout: _preview?.fullLayout ?? _fallbackLayout,
       );
+      final typography = resolvePlatformTypography(_platform);
+      final screenSize = MediaQuery.sizeOf(context);
+      final dialogW = math.min(680.0, math.max(240.0, screenSize.width - 64.0));
+      final dialogH = math.min(460.0, math.max(220.0, screenSize.height * 0.6));
+
       showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('当前样式配置'),
           content: SizedBox(
-            width: 680,
-            height: 460,
+            width: dialogW,
+            height: dialogH,
             child: SingleChildScrollView(
               child: SelectableText(
                 content,
-                style: const TextStyle(fontFamily: 'Consolas', fontSize: 12),
+                style: TextStyle(
+                  fontFamily: typography.monospaceFontFamily,
+                  fontFamilyFallback: typography.monospaceFontFamilyFallback,
+                  fontSize: 12,
+                ),
               ),
             ),
           ),
@@ -480,24 +529,26 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         .replaceFirst(RegExp(r'\.[^.]+$'), '');
     final ext = _selectedProfileId.startsWith('video') ? 'png' : 'jpeg';
     try {
-      final outPath = await widget.filePicker.pickSaveExportImage(
+      final target = await _storage.resolveSingleExportTarget(
         suggestedName: '${stem}_$_selectedProfileId.$ext',
         extension: ext,
       );
-      if (outPath == null || !mounted) return;
+      if (target == null || !mounted) return;
       setState(() => _isExportingSingle = true);
       final result = await widget.bridge.exportSinglePhoto(
         imagePath: photoPath,
-        outputPath: outPath,
+        outputPath: target.outputPath,
         styleIdOrJson: _styleState.toJsonString(),
         profileIdOrJson: _selectedProfileId,
         overwrite: true,
         customVars: Map<String, String>.from(_customVars),
         logoSearchDirs: List<String>.from(_logoSearchDirs),
       );
+      await _storage.finalizeExportedImage(target);
       if (!mounted) return;
       final kb = (result.bytesWritten.toInt() / 1024).ceil();
-      _showSnack('已导出：${result.output}（$kb KB）');
+      final destination = target.displayLabel ?? result.output;
+      _showSnack('已导出：$destination（$kb KB）');
     } catch (err) {
       _showSnack('导出失败：$err', isError: true);
     } finally {
@@ -508,8 +559,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   }
 
   Future<void> _pickSvgForLogo(int index) async {
+    if (!_storage.capabilities.supportsLocalAssetFiles) return;
     try {
-      final svgPath = await widget.filePicker.pickSvgFile();
+      final svgPath = await _storage.pickSvgFile();
       if (svgPath == null || !mounted) return;
       _applyStyle(
         _styleState.updateLogoElement(index, source: svgPath),
@@ -521,8 +573,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   }
 
   Future<void> _pickFontForText(int index) async {
+    if (!_storage.capabilities.supportsLocalAssetFiles) return;
     try {
-      final fontPath = await widget.filePicker.pickFontFile();
+      final fontPath = await _storage.pickFontFile();
       if (fontPath == null || !mounted) return;
       _applyStyle(
         _styleState.updateTextElement(index, fontFamily: fontPath),
@@ -534,8 +587,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   }
 
   Future<void> _addLogoSearchDir() async {
+    if (!_storage.capabilities.supportsDirectoryImport) return;
     try {
-      final dir = await widget.filePicker.pickDirectory(
+      final dir = await _storage.pickDirectory(
         confirmButtonText: '添加 Logo 目录',
       );
       if (dir == null || !mounted) return;
@@ -551,8 +605,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   }
 
   Future<void> _pickOutputDir() async {
+    if (!_storage.capabilities.supportsCustomOutputDirectory) return;
     try {
-      final dir = await widget.filePicker.pickDirectory(
+      final dir = await _storage.pickDirectory(
         confirmButtonText: '选择输出目录',
       );
       if (dir == null || !mounted) return;
@@ -564,9 +619,20 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     }
   }
 
-  void _startBatchExport() {
-    final outputDir = _outputDir;
-    if (outputDir == null || _photos.isEmpty || _batchProfileIds.isEmpty) {
+  Future<void> _startBatchExport() async {
+    if (_photos.isEmpty || _batchProfileIds.isEmpty) {
+      return;
+    }
+    final String? outputDir;
+    try {
+      outputDir = await _storage.resolveBatchOutputDirectory(
+        selectedOutputDir: _outputDir,
+      );
+    } catch (err) {
+      _showSnack('准备输出目录失败：$err', isError: true);
+      return;
+    }
+    if (outputDir == null || !mounted) {
       return;
     }
 
@@ -585,6 +651,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       logoSearchDirs: List<String>.from(_logoSearchDirs),
     );
 
+    final completedOutputs = <String>[];
     _exportSub?.cancel();
     setState(() {
       _isExporting = true;
@@ -607,16 +674,25 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         .listen(
           (event) {
             if (!mounted) return;
+            final latest = event.latest;
+            if (latest != null && latest.ok) {
+              completedOutputs.add(latest.output);
+            }
             setState(() {
               _exportProgress = event;
-              if (event.latest != null) {
-                _exportLog.insert(0, event.latest!);
+              if (latest != null) {
+                _exportLog.insert(0, latest);
               }
               if (event.done) {
                 _isExporting = false;
                 _activeJobId = null;
               }
             });
+            if (event.done && !event.cancelled && completedOutputs.isNotEmpty) {
+              unawaited(
+                _storage.finalizeBatchExport(List<String>.from(completedOutputs)),
+              );
+            }
           },
           onError: (Object err) {
             if (!mounted) return;
@@ -652,51 +728,57 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
           builder: (context, setDialogState) {
             final colorScheme = Theme.of(context).colorScheme;
             final textTheme = Theme.of(context).textTheme;
+            final dialogW = math.min(
+              400.0,
+              math.max(240.0, MediaQuery.sizeOf(context).width - 64.0),
+            );
             return AlertDialog(
               title: const Text('设置'),
               content: SizedBox(
-                width: 400,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('预览分辨率', style: textTheme.titleSmall),
-                    const SizedBox(height: 4),
-                    Text(
-                      '仅影响工作台预览清晰度，不影响最终导出画质',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    for (final option in _previewResolutionOptions)
-                      ListTile(
-                        dense: true,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                width: dialogW,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('预览分辨率', style: textTheme.titleSmall),
+                      const SizedBox(height: 4),
+                      Text(
+                        '仅影响工作台预览清晰度，不影响最终导出画质',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
                         ),
-                        leading: Icon(
-                          _previewMaxEdgePx == option.$1
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_unchecked,
-                          color: _previewMaxEdgePx == option.$1
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
-                        ),
-                        title: Text(option.$2),
-                        subtitle: Text(option.$3),
-                        onTap: () {
-                          if (_previewMaxEdgePx == option.$1) return;
-                          setDialogState(() {
-                            _previewMaxEdgePx = option.$1;
-                          });
-                          setState(() {
-                            _previewMaxEdgePx = option.$1;
-                          });
-                          _scheduleRender(immediate: true);
-                        },
                       ),
-                  ],
+                      const SizedBox(height: 10),
+                      for (final option in _previewResolutionOptions)
+                        ListTile(
+                          dense: true,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          leading: Icon(
+                            _previewMaxEdgePx == option.$1
+                                ? Icons.radio_button_checked
+                                : Icons.radio_button_unchecked,
+                            color: _previewMaxEdgePx == option.$1
+                                ? colorScheme.primary
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                          title: Text(option.$2),
+                          subtitle: Text(option.$3),
+                          onTap: () {
+                            if (_previewMaxEdgePx == option.$1) return;
+                            setDialogState(() {
+                              _previewMaxEdgePx = option.$1;
+                            });
+                            setState(() {
+                              _previewMaxEdgePx = option.$1;
+                            });
+                            _scheduleRender(immediate: true);
+                          },
+                        ),
+                    ],
+                  ),
                 ),
               ),
               actions: [
@@ -712,206 +794,659 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     );
   }
 
+  Widget _buildInspectorPanel({
+    required bool compact,
+    int? activeTabIndex,
+    bool showCardChrome = true,
+  }) {
+    return InspectorPanel(
+      styles: _styles,
+      profiles: _profiles,
+      systemFonts: _systemFonts,
+      selectedStylePresetId: _selectedStylePresetId,
+      selectedProfileId: _selectedProfileId,
+      batchProfileIds: _batchProfileIds,
+      styleState: _styleState,
+      presetBaseline: _presetBaseline,
+      styleDirty: _styleDirty,
+      selectedElementIndex: _selectedElementIndex,
+      customVars: _customVars,
+      logoSearchDirs: _logoSearchDirs,
+      photoCount: _photos.length,
+      outputDir: _outputDir,
+      filenameTemplate: _filenameTemplate,
+      overwrite: _overwrite,
+      isExporting: _isExporting,
+      exportProgress: _exportProgress,
+      exportLog: _exportLog,
+      storageCapabilities: _storage.capabilities,
+      compact: compact,
+      activeTabIndex: activeTabIndex,
+      showCardChrome: showCardChrome,
+      onSelectStylePreset: _selectStylePreset,
+      onSelectPreviewProfile: _selectPreviewProfile,
+      onToggleBatchProfile: (id, enabled) {
+        setState(() {
+          if (enabled) {
+            _batchProfileIds.add(id);
+          } else {
+            _batchProfileIds.remove(id);
+          }
+        });
+      },
+      onStyleEditStart: _beginStyleTransaction,
+      onStyleChanged: (next) => _applyStyle(next),
+      onStyleChangedCoalesced: (next) => _applyStyle(next, coalesce: true),
+      onResetFrameAndBackground: _resetFrameAndBackground,
+      onImportStyleConfig: _importStyleConfig,
+      onSaveStyleConfig: _saveStyleConfig,
+      onShowTomlDialog: _showTomlDialog,
+      onSelectElement: (idx) => setState(() => _selectedElementIndex = idx),
+      photoMetadata: _preview?.metadata,
+      onAddDateElement: () {
+        final next = _styleState.addDateElement();
+        _pushUndo(_styleState);
+        setState(() {
+          _styleState = next;
+          _styleDirty = true;
+          _selectedElementIndex = next.elements.length - 1;
+        });
+        _scheduleRender(immediate: true);
+      },
+      onAddCameraInfoElement: () {
+        final next = _styleState.addCameraInfoElement();
+        _pushUndo(_styleState);
+        setState(() {
+          _styleState = next;
+          _styleDirty = true;
+          _selectedElementIndex = next.elements.length - 1;
+        });
+        _scheduleRender(immediate: true);
+      },
+      onAddTextElement: () {
+        final next = _styleState.addTextElement();
+        _pushUndo(_styleState);
+        setState(() {
+          _styleState = next;
+          _styleDirty = true;
+          _selectedElementIndex = next.elements.length - 1;
+        });
+        _scheduleRender(immediate: true);
+      },
+      onAddLogoElement: () {
+        final next = _styleState.addLogoElement();
+        _pushUndo(_styleState);
+        setState(() {
+          _styleState = next;
+          _styleDirty = true;
+          _selectedElementIndex = next.elements.length - 1;
+        });
+        _scheduleRender(immediate: true);
+      },
+      onRemoveElement: (idx) {
+        final next = _styleState.removeElement(idx);
+        _pushUndo(_styleState);
+        setState(() {
+          _styleState = next;
+          _styleDirty = true;
+          _selectedElementIndex = null;
+        });
+        _scheduleRender(immediate: true);
+      },
+      onResetElementOffset: (idx) => _applyStyle(
+        _styleState.resetElementOffset(idx),
+        immediate: true,
+      ),
+      onPickSvgForLogo: _pickSvgForLogo,
+      onPickFontForText: _pickFontForText,
+      onAddLogoSearchDir: _addLogoSearchDir,
+      onCustomVarChanged: (key, value) {
+        if (value.trim().isEmpty) {
+          _customVars.remove(key);
+        } else {
+          _customVars[key] = value;
+        }
+        _scheduleRender();
+      },
+      onPickOutputDir: _pickOutputDir,
+      onFilenameTemplateChanged: (v) => _filenameTemplate = v,
+      onOverwriteChanged: (v) => setState(() => _overwrite = v),
+      onStartBatchExport: _startBatchExport,
+      onCancelBatchExport: _cancelBatchExport,
+    );
+  }
+
+  Widget _buildWideScaffold(BuildContext context, TargetPlatform platform) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Laxpud Colophon'),
+        backgroundColor: colorScheme.surfaceContainerHighest,
+        actions: [
+          IconButton(
+            tooltip: undoTooltipForPlatform(platform),
+            onPressed: _undoStack.isEmpty ? null : _undo,
+            icon: const Icon(Icons.undo),
+          ),
+          IconButton(
+            tooltip: redoTooltipForPlatform(platform),
+            onPressed: _redoStack.isEmpty ? null : _redo,
+            icon: const Icon(Icons.redo),
+          ),
+          IconButton(
+            tooltip: '设置',
+            onPressed: _openSettingsDialog,
+            icon: const Icon(Icons.settings_outlined),
+          ),
+          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.tonalIcon(
+              onPressed: _selectedPhotoPath == null || _isExportingSingle
+                  ? null
+                  : _exportCurrentPhoto,
+              icon: const Icon(Icons.download_outlined, size: 18),
+              label: Text(_isExportingSingle ? '导出中...' : '导出当前照片'),
+            ),
+          ),
+        ],
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: 230,
+              child: PhotoListSidebar(
+                photos: _photos,
+                selectedPath: _selectedPhotoPath,
+                supportsDirectoryImport:
+                    _storage.capabilities.supportsDirectoryImport,
+                onAddImages: _addImages,
+                onAddDirectory: _addDirectory,
+                onClear: _clearPhotos,
+                onSelectPhoto: _selectPhoto,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: PreviewCanvas(
+                preview: _preview,
+                fallbackLayout: _fallbackLayout,
+                error: _previewError,
+                loading: _loadingPreview,
+                selectedPhotoPath: _selectedPhotoPath,
+                selectedElementIndex: _selectedElementIndex,
+                onSelectElement: (idx) =>
+                    setState(() => _selectedElementIndex = idx),
+                onDragElementEnd: _handleDragElementEnd,
+              ),
+            ),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 360,
+              child: _buildInspectorPanel(compact: false),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactScaffold(
+    BuildContext context,
+    BoxConstraints constraints,
+    TargetPlatform platform,
+  ) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final showExportLabel =
+        constraints.maxWidth >= kCompactAppBarExportLabelBreakpoint;
+    final drawerWidth = math.min(320.0, constraints.maxWidth * 0.85);
+
+    return Scaffold(
+      key: _scaffoldKey,
+      drawer: Drawer(
+        width: drawerWidth,
+        child: SafeArea(
+          child: PhotoListSidebar(
+            photos: _photos,
+            selectedPath: _selectedPhotoPath,
+            supportsDirectoryImport:
+                _storage.capabilities.supportsDirectoryImport,
+            showCardChrome: false,
+            onCloseDrawer: () => Navigator.of(context).pop(),
+            onAddImages: _addImages,
+            onAddDirectory: _addDirectory,
+            onClear: _clearPhotos,
+            onSelectPhoto: (path) {
+              _selectPhoto(path);
+              Navigator.of(context).pop();
+            },
+          ),
+        ),
+      ),
+      appBar: AppBar(
+        backgroundColor: colorScheme.surfaceContainerHighest,
+        titleSpacing: 0,
+        leading: IconButton(
+          tooltip: '照片队列',
+          onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+          icon: Badge.count(
+            count: _photos.length,
+            isLabelVisible: _photos.isNotEmpty,
+            child: const Icon(Icons.photo_library_outlined),
+          ),
+        ),
+        title: Text(
+          'Laxpud Colophon',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: showExportLabel
+              ? null
+              : Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+        ),
+        actions: [
+          IconButton(
+            tooltip: undoTooltipForPlatform(platform),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: showExportLabel
+                ? null
+                : const BoxConstraints.tightFor(width: 36, height: 36),
+            onPressed: _undoStack.isEmpty ? null : _undo,
+            icon: const Icon(Icons.undo, size: 20),
+          ),
+          IconButton(
+            tooltip: redoTooltipForPlatform(platform),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: showExportLabel
+                ? null
+                : const BoxConstraints.tightFor(width: 36, height: 36),
+            onPressed: _redoStack.isEmpty ? null : _redo,
+            icon: const Icon(Icons.redo, size: 20),
+          ),
+          IconButton(
+            tooltip: '设置',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: showExportLabel
+                ? null
+                : const BoxConstraints.tightFor(width: 36, height: 36),
+            onPressed: _openSettingsDialog,
+            icon: const Icon(Icons.settings_outlined, size: 20),
+          ),
+          if (showExportLabel)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, right: 12),
+              child: FilledButton.tonalIcon(
+                onPressed: _selectedPhotoPath == null || _isExportingSingle
+                    ? null
+                    : _exportCurrentPhoto,
+                icon: const Icon(Icons.download_outlined, size: 18),
+                label: Text(_isExportingSingle ? '导出中...' : '导出当前照片'),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(left: 2, right: 8),
+              child: IconButton.filledTonal(
+                tooltip: '导出当前照片',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 36,
+                ),
+                onPressed: _selectedPhotoPath == null || _isExportingSingle
+                    ? null
+                    : _exportCurrentPhoto,
+                icon: _isExportingSingle
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.download_outlined, size: 18),
+              ),
+            ),
+        ],
+      ),
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _CompactPhotoBar(
+              photos: _photos,
+              selectedPath: _selectedPhotoPath,
+              onOpenQueue: () => _scaffoldKey.currentState?.openDrawer(),
+              onAddImages: _addImages,
+              onPrevious: _photos.length > 1
+                  ? () => _selectAdjacentPhoto(-1)
+                  : null,
+              onNext: _photos.length > 1 ? () => _selectAdjacentPhoto(1) : null,
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              flex: _compactInspectorExpanded ? 46 : 1,
+              child: PreviewCanvas(
+                preview: _preview,
+                fallbackLayout: _fallbackLayout,
+                error: _previewError,
+                loading: _loadingPreview,
+                selectedPhotoPath: _selectedPhotoPath,
+                selectedElementIndex: _selectedElementIndex,
+                compact: true,
+                onSelectElement: (idx) =>
+                    setState(() => _selectedElementIndex = idx),
+                onDragElementEnd: _handleDragElementEnd,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (_compactInspectorExpanded)
+              Expanded(
+                flex: 54,
+                child: Card(
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _CompactInspectorHeader(
+                        title: _compactTabTitles[_compactTabIndex],
+                        styleDirty: _styleDirty && _compactTabIndex == 0,
+                        expanded: true,
+                        onToggle: () => setState(
+                          () => _compactInspectorExpanded = false,
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      Expanded(
+                        child: _buildInspectorPanel(
+                          compact: true,
+                          activeTabIndex: _compactTabIndex,
+                          showCardChrome: false,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              Card(
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
+                child: _CompactInspectorHeader(
+                  title: _compactTabTitles[_compactTabIndex],
+                  styleDirty: _styleDirty && _compactTabIndex == 0,
+                  expanded: false,
+                  onToggle: () =>
+                      setState(() => _compactInspectorExpanded = true),
+                ),
+              ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        height: 62,
+        selectedIndex: _compactTabIndex,
+        onDestinationSelected: (index) {
+          setState(() {
+            _compactTabIndex = index;
+            _compactInspectorExpanded = true;
+          });
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.tune_outlined),
+            selectedIcon: Icon(Icons.tune),
+            label: '样式与规格',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.text_fields_outlined),
+            selectedIcon: Icon(Icons.text_fields),
+            label: '文案与 Logo',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.ios_share_outlined),
+            selectedIcon: Icon(Icons.ios_share),
+            label: '批量导出',
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final platform = _platform;
+
+    return CallbackShortcuts(
+      bindings: buildWorkbenchShortcuts(
+        platform: platform,
+        onUndo: _undo,
+        onRedo: _redo,
+      ),
+      child: Focus(
+        autofocus: true,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth >= kWideLayoutBreakpoint) {
+              return _buildWideScaffold(context, platform);
+            }
+            return _buildCompactScaffold(context, constraints, platform);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactPhotoBar extends StatelessWidget {
+  const _CompactPhotoBar({
+    required this.photos,
+    required this.selectedPath,
+    required this.onOpenQueue,
+    required this.onAddImages,
+    this.onPrevious,
+    this.onNext,
+  });
+
+  final List<String> photos;
+  final String? selectedPath;
+  final VoidCallback onOpenQueue;
+  final VoidCallback onAddImages;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final currentIndex = selectedPath == null
+        ? -1
+        : photos.indexOf(selectedPath!);
+    final activeName = selectedPath == null
+        ? '未选择照片（点击查看队列）'
+        : selectedPath!.split(RegExp(r'[\\/]')).last;
+    final countText = photos.isEmpty
+        ? '0 张'
+        : '${currentIndex >= 0 ? currentIndex + 1 : 1}/${photos.length}';
 
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _undo,
-        const SingleActivator(LogicalKeyboardKey.keyY, control: true): _redo,
-        const SingleActivator(
-          LogicalKeyboardKey.keyZ,
-          control: true,
-          shift: true,
-        ): _redo,
-      },
-      child: Focus(
-        autofocus: true,
-        child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Laxpud Colophon'),
-            backgroundColor: colorScheme.surfaceContainerHighest,
-            actions: [
+    return Material(
+      color: colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        height: 44,
+        child: Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                onTap: onOpenQueue,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.image_outlined,
+                        size: 16,
+                        color: colorScheme.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          activeName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodySmall?.copyWith(
+                            fontWeight: selectedPath != null
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: selectedPath != null
+                                ? colorScheme.onSurface
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colorScheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          countText,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: colorScheme.onSecondaryContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (onPrevious != null && onNext != null) ...[
               IconButton(
-                tooltip: '撤销 (Ctrl+Z)',
-                onPressed: _undoStack.isEmpty ? null : _undo,
-                icon: const Icon(Icons.undo),
+                tooltip: '上一张',
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 30,
+                  height: 36,
+                ),
+                onPressed: onPrevious,
+                icon: const Icon(Icons.chevron_left),
               ),
               IconButton(
-                tooltip: '重做 (Ctrl+Y)',
-                onPressed: _redoStack.isEmpty ? null : _redo,
-                icon: const Icon(Icons.redo),
+                tooltip: '下一张',
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 30,
+                  height: 36,
+                ),
+                onPressed: onNext,
+                icon: const Icon(Icons.chevron_right),
               ),
-              IconButton(
-                tooltip: '设置',
-                onPressed: _openSettingsDialog,
-                icon: const Icon(Icons.settings_outlined),
+            ],
+            Padding(
+              padding: const EdgeInsets.only(left: 4, right: 6),
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(0, 32),
+                ),
+                onPressed: onAddImages,
+                icon: const Icon(Icons.add_photo_alternate_outlined, size: 16),
+                label: const Text('添加'),
               ),
-              const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: FilledButton.tonalIcon(
-                  onPressed:
-                      _selectedPhotoPath == null || _isExportingSingle
-                      ? null
-                      : _exportCurrentPhoto,
-                  icon: const Icon(Icons.download_outlined, size: 18),
-                  label: Text(_isExportingSingle ? '导出中...' : '导出当前照片'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactInspectorHeader extends StatelessWidget {
+  const _CompactInspectorHeader({
+    required this.title,
+    required this.styleDirty,
+    required this.expanded,
+    required this.onToggle,
+  });
+
+  final String title;
+  final bool styleDirty;
+  final bool expanded;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return InkWell(
+      onTap: onToggle,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          children: [
+            Container(
+              width: 24,
+              height: 4,
+              decoration: BoxDecoration(
+                color: colorScheme.outlineVariant,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              title,
+              style: textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (styleDirty) ...[
+              const SizedBox(width: 6),
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: colorScheme.primary,
+                  shape: BoxShape.circle,
                 ),
               ),
             ],
-          ),
-          body: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: 230,
-                  child: PhotoListSidebar(
-                    photos: _photos,
-                    selectedPath: _selectedPhotoPath,
-                    onAddImages: _addImages,
-                    onAddDirectory: _addDirectory,
-                    onClear: _clearPhotos,
-                    onSelectPhoto: _selectPhoto,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: PreviewCanvas(
-                    preview: _preview,
-                    fallbackLayout: _fallbackLayout,
-                    error: _previewError,
-                    loading: _loadingPreview,
-                    selectedPhotoPath: _selectedPhotoPath,
-                    selectedElementIndex: _selectedElementIndex,
-                    onSelectElement: (idx) =>
-                        setState(() => _selectedElementIndex = idx),
-                    onDragElementEnd: _handleDragElementEnd,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 360,
-                  child: InspectorPanel(
-                    styles: _styles,
-                    profiles: _profiles,
-                    systemFonts: _systemFonts,
-                    selectedStylePresetId: _selectedStylePresetId,
-                    selectedProfileId: _selectedProfileId,
-                    batchProfileIds: _batchProfileIds,
-                    styleState: _styleState,
-                    presetBaseline: _presetBaseline,
-                    styleDirty: _styleDirty,
-                    selectedElementIndex: _selectedElementIndex,
-                    customVars: _customVars,
-                    logoSearchDirs: _logoSearchDirs,
-                    photoCount: _photos.length,
-                    outputDir: _outputDir,
-                    filenameTemplate: _filenameTemplate,
-                    overwrite: _overwrite,
-                    isExporting: _isExporting,
-                    exportProgress: _exportProgress,
-                    exportLog: _exportLog,
-                    onSelectStylePreset: _selectStylePreset,
-                    onSelectPreviewProfile: _selectPreviewProfile,
-                    onToggleBatchProfile: (id, enabled) {
-                      setState(() {
-                        if (enabled) {
-                          _batchProfileIds.add(id);
-                        } else {
-                          _batchProfileIds.remove(id);
-                        }
-                      });
-                    },
-                    onStyleEditStart: _beginStyleTransaction,
-                    onStyleChanged: (next) => _applyStyle(next),
-                    onStyleChangedCoalesced: (next) =>
-                        _applyStyle(next, coalesce: true),
-                    onResetFrameAndBackground: _resetFrameAndBackground,
-                    onImportStyleConfig: _importStyleConfig,
-                    onSaveStyleConfig: _saveStyleConfig,
-                    onShowTomlDialog: _showTomlDialog,
-                    onSelectElement: (idx) =>
-                        setState(() => _selectedElementIndex = idx),
-                    photoMetadata: _preview?.metadata,
-                    onAddDateElement: () {
-                      final next = _styleState.addDateElement();
-                      _pushUndo(_styleState);
-                      setState(() {
-                        _styleState = next;
-                        _styleDirty = true;
-                        _selectedElementIndex = next.elements.length - 1;
-                      });
-                      _scheduleRender(immediate: true);
-                    },
-                    onAddCameraInfoElement: () {
-                      final next = _styleState.addCameraInfoElement();
-                      _pushUndo(_styleState);
-                      setState(() {
-                        _styleState = next;
-                        _styleDirty = true;
-                        _selectedElementIndex = next.elements.length - 1;
-                      });
-                      _scheduleRender(immediate: true);
-                    },
-                    onAddTextElement: () {
-                      final next = _styleState.addTextElement();
-                      _pushUndo(_styleState);
-                      setState(() {
-                        _styleState = next;
-                        _styleDirty = true;
-                        _selectedElementIndex = next.elements.length - 1;
-                      });
-                      _scheduleRender(immediate: true);
-                    },
-                    onAddLogoElement: () {
-                      final next = _styleState.addLogoElement();
-                      _pushUndo(_styleState);
-                      setState(() {
-                        _styleState = next;
-                        _styleDirty = true;
-                        _selectedElementIndex = next.elements.length - 1;
-                      });
-                      _scheduleRender(immediate: true);
-                    },
-                    onRemoveElement: (idx) {
-                      final next = _styleState.removeElement(idx);
-                      _pushUndo(_styleState);
-                      setState(() {
-                        _styleState = next;
-                        _styleDirty = true;
-                        _selectedElementIndex = null;
-                      });
-                      _scheduleRender(immediate: true);
-                    },
-                    onResetElementOffset: (idx) => _applyStyle(
-                      _styleState.resetElementOffset(idx),
-                      immediate: true,
-                    ),
-                    onPickSvgForLogo: _pickSvgForLogo,
-                    onPickFontForText: _pickFontForText,
-                    onAddLogoSearchDir: _addLogoSearchDir,
-                    onCustomVarChanged: (key, value) {
-                      if (value.trim().isEmpty) {
-                        _customVars.remove(key);
-                      } else {
-                        _customVars[key] = value;
-                      }
-                      _scheduleRender();
-                    },
-                    onPickOutputDir: _pickOutputDir,
-                    onFilenameTemplateChanged: (v) => _filenameTemplate = v,
-                    onOverwriteChanged: (v) => setState(() => _overwrite = v),
-                    onStartBatchExport: _startBatchExport,
-                    onCancelBatchExport: _cancelBatchExport,
-                  ),
-                ),
-              ],
+            const Spacer(),
+            Tooltip(
+              message: expanded ? '收起面板' : '展开面板',
+              child: Icon(
+                expanded
+                    ? Icons.keyboard_arrow_down
+                    : Icons.keyboard_arrow_up,
+                size: 20,
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../bridge/colophon_bridge.dart';
 import '../models/style_editor_model.dart';
+import '../services/media_storage_service.dart';
 
 const _zoneLabels = <String, String>{
   'photo': '照片',
@@ -241,6 +244,10 @@ class InspectorPanel extends StatefulWidget {
     required this.onStartBatchExport,
     required this.onCancelBatchExport,
     this.photoMetadata,
+    this.storageCapabilities = const StorageCapabilities.desktop(),
+    this.compact = false,
+    this.activeTabIndex,
+    this.showCardChrome = true,
   });
 
   final List<PresetSummary> styles;
@@ -263,6 +270,10 @@ class InspectorPanel extends StatefulWidget {
   final BatchProgressDto? exportProgress;
   final List<BatchItemSummaryDto> exportLog;
   final PhotoMetadataDto? photoMetadata;
+  final StorageCapabilities storageCapabilities;
+  final bool compact;
+  final int? activeTabIndex;
+  final bool showCardChrome;
 
   final ValueChanged<String> onSelectStylePreset;
   final ValueChanged<String> onSelectPreviewProfile;
@@ -397,9 +408,15 @@ class _InspectorPanelState extends State<InspectorPanel> {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: DefaultTabController(
+    final Widget body;
+    if (widget.activeTabIndex != null) {
+      body = switch (widget.activeTabIndex!.clamp(0, 2)) {
+        0 => _buildStyleAndProfileTab(context),
+        1 => _buildElementsTab(context),
+        _ => _buildBatchExportTab(context),
+      };
+    } else {
+      body = DefaultTabController(
         length: 3,
         child: Column(
           children: [
@@ -421,7 +438,16 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ),
           ],
         ),
-      ),
+      );
+    }
+
+    if (!widget.showCardChrome) {
+      return body;
+    }
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: body,
     );
   }
 
@@ -432,6 +458,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
     final baseline = widget.presetBaseline;
 
     return ListView(
+      key: const ValueKey<String>('inspector-tab-style'),
       padding: const EdgeInsets.all(14),
       children: [
         Row(
@@ -470,16 +497,18 @@ class _InspectorPanelState extends State<InspectorPanel> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            OutlinedButton.icon(
-              onPressed: widget.onImportStyleConfig,
-              icon: const Icon(Icons.file_open_outlined, size: 16),
-              label: const Text('导入样式'),
-            ),
-            OutlinedButton.icon(
-              onPressed: widget.onSaveStyleConfig,
-              icon: const Icon(Icons.save_outlined, size: 16),
-              label: const Text('保存样式'),
-            ),
+            if (widget.storageCapabilities.supportsStyleConfigFiles) ...[
+              OutlinedButton.icon(
+                onPressed: widget.onImportStyleConfig,
+                icon: const Icon(Icons.file_open_outlined, size: 16),
+                label: const Text('导入样式'),
+              ),
+              OutlinedButton.icon(
+                onPressed: widget.onSaveStyleConfig,
+                icon: const Icon(Icons.save_outlined, size: 16),
+                label: const Text('保存样式'),
+              ),
+            ],
             TextButton.icon(
               onPressed: widget.onShowTomlDialog,
               icon: const Icon(Icons.description_outlined, size: 16),
@@ -677,6 +706,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
     final selected = idx == null ? null : st.elementAt(idx);
 
     return ListView(
+      key: const ValueKey<String>('inspector-tab-elements'),
       padding: const EdgeInsets.all(14),
       children: [
         Text('自定义文字变量', style: textTheme.titleSmall),
@@ -952,19 +982,21 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         icon: const Icon(Icons.auto_awesome, size: 16),
                         label: const Text('自动匹配品牌'),
                       ),
-                      OutlinedButton.icon(
-                        onPressed: () => widget.onPickSvgForLogo(index),
-                        icon: const Icon(Icons.upload_file, size: 16),
-                        label: const Text('选择 SVG'),
-                      ),
-                      TextButton.icon(
-                        onPressed: widget.onAddLogoSearchDir,
-                        icon: const Icon(
-                          Icons.create_new_folder_outlined,
-                          size: 16,
+                      if (widget.storageCapabilities.supportsLocalAssetFiles)
+                        OutlinedButton.icon(
+                          onPressed: () => widget.onPickSvgForLogo(index),
+                          icon: const Icon(Icons.upload_file, size: 16),
+                          label: const Text('选择 SVG'),
                         ),
-                        label: const Text('Logo 目录'),
-                      ),
+                      if (widget.storageCapabilities.supportsDirectoryImport)
+                        TextButton.icon(
+                          onPressed: widget.onAddLogoSearchDir,
+                          icon: const Icon(
+                            Icons.create_new_folder_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('Logo 目录'),
+                        ),
                     ],
                   ),
                   if (widget.logoSearchDirs.isNotEmpty) ...[
@@ -1083,6 +1115,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
       builder: (context) => _FontPickerDialog(
         fonts: uniqueFonts,
         currentFont: currentFont,
+        allowLocalFile: widget.storageCapabilities.supportsLocalAssetFiles,
         onPickLocalFile: () => Navigator.of(context).pop('__PICK_LOCAL_FONT__'),
       ),
     );
@@ -1216,26 +1249,31 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       ),
                     ),
                   ),
-                    const SizedBox(width: 8),
-                    Tooltip(
-                      message: '选择本地字体文件（TTF / OTF）',
-                      child: Material(
-                        color: colorScheme.surface,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          side: BorderSide(color: colorScheme.outlineVariant),
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => widget.onPickFontForText(index),
-                          child: const SizedBox(
-                            width: 40,
-                            height: 40,
-                            child: Icon(Icons.font_download_outlined, size: 18),
+                    if (widget.storageCapabilities.supportsLocalAssetFiles) ...[
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: '选择本地字体文件（TTF / OTF）',
+                        child: Material(
+                          color: colorScheme.surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            side: BorderSide(color: colorScheme.outlineVariant),
+                          ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => widget.onPickFontForText(index),
+                            child: const SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: Icon(
+                                Icons.font_download_outlined,
+                                size: 18,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -1506,24 +1544,30 @@ class _InspectorPanelState extends State<InspectorPanel> {
     final ratio = (progress != null && progress.total > 0)
         ? progress.completed / progress.total
         : 0.0;
+    final supportsCustomDir =
+        widget.storageCapabilities.supportsCustomOutputDirectory;
+    final canStartExport =
+        !widget.isExporting &&
+        totalTasks > 0 &&
+        (!supportsCustomDir || widget.outputDir != null);
 
-    return Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('导出规格（可多选）', style: textTheme.titleSmall),
-          for (final profile in widget.profiles)
-            CheckboxListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text(profile.name),
-              value: widget.batchProfileIds.contains(profile.id),
-              onChanged: widget.isExporting
-                  ? null
-                  : (v) => widget.onToggleBatchProfile(profile.id, v ?? false),
-            ),
-          const Divider(height: 16),
+    return ListView(
+      key: const ValueKey<String>('inspector-tab-export'),
+      padding: EdgeInsets.all(widget.compact ? 12 : 14),
+      children: [
+        Text('导出规格（可多选）', style: textTheme.titleSmall),
+        for (final profile in widget.profiles)
+          CheckboxListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(profile.name),
+            value: widget.batchProfileIds.contains(profile.id),
+            onChanged: widget.isExporting
+                ? null
+                : (v) => widget.onToggleBatchProfile(profile.id, v ?? false),
+          ),
+        const Divider(height: 16),
+        if (supportsCustomDir)
           Row(
             children: [
               Expanded(
@@ -1544,122 +1588,145 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 child: const Text('选择目录'),
               ),
             ],
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _filenameController,
-            enabled: !widget.isExporting,
-            decoration: const InputDecoration(
-              labelText: '文件名格式（支持 {stem}、{profile}）',
-              isDense: true,
-              border: OutlineInputBorder(),
+          )
+        else
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: colorScheme.secondaryContainer.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(8),
             ),
-            onChanged: widget.onFilenameTemplateChanged,
-          ),
-          SwitchListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: const Text('覆盖同名文件'),
-            value: widget.overwrite,
-            onChanged: widget.isExporting ? null : widget.onOverwriteChanged,
-          ),
-          Text(
-            '待处理：${widget.photoCount} 张 × ${widget.batchProfileIds.length} 规格 = $totalTasks 项',
-            style: textTheme.bodySmall,
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed:
-                      widget.isExporting ||
-                          totalTasks == 0 ||
-                          widget.outputDir == null
-                      ? null
-                      : widget.onStartBatchExport,
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('开始批量导出'),
+            child: Row(
+              children: [
+                Icon(
+                  widget.storageCapabilities.savesExportToGallery
+                      ? Icons.photo_library_outlined
+                      : Icons.folder_outlined,
+                  size: 16,
+                  color: colorScheme.onSecondaryContainer,
                 ),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: widget.isExporting
-                    ? widget.onCancelBatchExport
-                    : null,
-                icon: const Icon(Icons.stop),
-                label: const Text('取消'),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    widget.storageCapabilities.savesExportToGallery
+                        ? '输出位置：系统相册（导出后自动保存）'
+                        : '输出位置：默认导出目录',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          if (progress != null) ...[
-            const SizedBox(height: 12),
-            LinearProgressIndicator(value: ratio),
-            const SizedBox(height: 6),
-            Text(
-              '${progress.completed}/${progress.total} · '
-              '成功 ${progress.succeeded} · 失败 ${progress.failed}'
-              '${progress.cancelled ? " · 已取消" : (progress.done ? " · 已完成" : "")}',
-              style: textTheme.bodySmall,
+        const SizedBox(height: 8),
+        TextField(
+          controller: _filenameController,
+          enabled: !widget.isExporting,
+          decoration: const InputDecoration(
+            labelText: '文件名格式（支持 {stem}、{profile}）',
+            isDense: true,
+            border: OutlineInputBorder(),
+          ),
+          onChanged: widget.onFilenameTemplateChanged,
+        ),
+        SwitchListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: const Text('覆盖同名文件'),
+          value: widget.overwrite,
+          onChanged: widget.isExporting ? null : widget.onOverwriteChanged,
+        ),
+        Text(
+          '待处理：${widget.photoCount} 张 × ${widget.batchProfileIds.length} 规格 = $totalTasks 项',
+          style: textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: canStartExport ? widget.onStartBatchExport : null,
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('开始批量导出'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: widget.isExporting ? widget.onCancelBatchExport : null,
+              icon: const Icon(Icons.stop),
+              label: const Text('取消'),
             ),
           ],
-          const SizedBox(height: 8),
-          Expanded(
-            child: Container(
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(
-                  alpha: 0.4,
-                ),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: widget.exportLog.isEmpty
-                  ? Center(
-                      child: Text(
-                        '导出记录将在这里实时显示',
-                        style: textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(8),
-                      itemCount: widget.exportLog.length,
-                      itemBuilder: (context, i) {
-                        final item = widget.exportLog[i];
-                        final name = item.source.split(RegExp(r'[\\/]')).last;
-                        final kb = (item.bytesWritten.toInt() / 1024).ceil();
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                item.ok
-                                    ? Icons.check_circle_outline
-                                    : Icons.error_outline,
-                                size: 15,
-                                color: item.ok
-                                    ? colorScheme.primary
-                                    : colorScheme.error,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  item.ok
-                                      ? '$name [${item.profileId}] ($kb KB)'
-                                      : '$name [${item.profileId}]: ${item.error}',
-                                  style: textTheme.labelSmall,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-            ),
+        ),
+        if (progress != null) ...[
+          const SizedBox(height: 12),
+          LinearProgressIndicator(value: ratio),
+          const SizedBox(height: 6),
+          Text(
+            '${progress.completed}/${progress.total} · '
+            '成功 ${progress.succeeded} · 失败 ${progress.failed}'
+            '${progress.cancelled ? " · 已取消" : (progress.done ? " · 已完成" : "")}',
+            style: textTheme.bodySmall,
           ),
         ],
-      ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: widget.compact ? 140 : 200,
+          child: Container(
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.4,
+              ),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: widget.exportLog.isEmpty
+                ? Center(
+                    child: Text(
+                      '导出记录将在这里实时显示',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.all(8),
+                    itemCount: widget.exportLog.length,
+                    itemBuilder: (context, i) {
+                      final item = widget.exportLog[i];
+                      final name = item.source.split(RegExp(r'[\\/]')).last;
+                      final kb = (item.bytesWritten.toInt() / 1024).ceil();
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              item.ok
+                                  ? Icons.check_circle_outline
+                                  : Icons.error_outline,
+                              size: 15,
+                              color: item.ok
+                                  ? colorScheme.primary
+                                  : colorScheme.error,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                item.ok
+                                    ? '$name [${item.profileId}] ($kb KB)'
+                                    : '$name [${item.profileId}]: ${item.error}',
+                                style: textTheme.labelSmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1715,11 +1782,13 @@ class _FontPickerDialog extends StatefulWidget {
     required this.fonts,
     required this.currentFont,
     required this.onPickLocalFile,
+    this.allowLocalFile = true,
   });
 
   final List<String> fonts;
   final String currentFont;
   final VoidCallback onPickLocalFile;
+  final bool allowLocalFile;
 
   @override
   State<_FontPickerDialog> createState() => _FontPickerDialogState();
@@ -1751,11 +1820,15 @@ class _FontPickerDialogState extends State<_FontPickerDialog> {
       return label.contains(normalized) || font.toLowerCase().contains(normalized);
     }).toList();
 
+    final screenSize = MediaQuery.sizeOf(context);
+    final dialogW = math.min(440.0, math.max(240.0, screenSize.width - 64.0));
+    final dialogH = math.min(460.0, math.max(260.0, screenSize.height * 0.62));
+
     return AlertDialog(
       title: const Text('选择字体'),
       content: SizedBox(
-        width: 440,
-        height: 460,
+        width: dialogW,
+        height: dialogH,
         child: Column(
           children: [
             TextField(
@@ -1831,11 +1904,12 @@ class _FontPickerDialogState extends State<_FontPickerDialog> {
         ),
       ),
       actions: [
-        TextButton.icon(
-          onPressed: widget.onPickLocalFile,
-          icon: const Icon(Icons.font_download_outlined, size: 16),
-          label: const Text('选择本地字体文件...'),
-        ),
+        if (widget.allowLocalFile)
+          TextButton.icon(
+            onPressed: widget.onPickLocalFile,
+            icon: const Icon(Icons.font_download_outlined, size: 16),
+            label: const Text('选择本地字体文件...'),
+          ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('取消'),

@@ -1,0 +1,456 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry-run mode (build and package artifacts without publishing a GitHub Release)"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify-version:
+    name: Verify Version & Tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+      is_dry_run: ${{ steps.meta.outputs.is_dry_run }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate workspace version and tag consistency
+        id: meta
+        shell: bash
+        env:
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" == refs/tags/v* ]]; then
+            python scripts/sync-version.py --check --tag "${GITHUB_REF}"
+            IS_DRY_RUN="false"
+            TAG_NAME="${GITHUB_REF_NAME}"
+          else
+            python scripts/sync-version.py --check
+            if [[ "${INPUT_DRY_RUN}" == "false" ]]; then
+              echo "::notice::workflow_dispatch runs in dry-run mode; push a v* tag to create a GitHub Release draft."
+            fi
+            IS_DRY_RUN="true"
+            VERSION_RAW="$(python scripts/sync-version.py --print)"
+            TAG_NAME="v${VERSION_RAW}"
+          fi
+
+          VERSION="$(python scripts/sync-version.py --print)"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "is_dry_run=${IS_DRY_RUN}" >> "$GITHUB_OUTPUT"
+          echo "Release metadata: version=${VERSION}, tag=${TAG_NAME}, dry_run=${IS_DRY_RUN}"
+
+  build-cli:
+    name: Build CLI (${{ matrix.label }})
+    needs: verify-version
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin_name: colophon.exe
+            archive_ext: zip
+            smoke_test: true
+          - label: linux-x64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            bin_name: colophon
+            archive_ext: tar.gz
+            smoke_test: true
+          - label: macos-arm64
+            os: macos-14
+            target: aarch64-apple-darwin
+            bin_name: colophon
+            archive_ext: tar.gz
+            smoke_test: true
+          - label: macos-x64
+            os: macos-14
+            target: x86_64-apple-darwin
+            bin_name: colophon
+            archive_ext: tar.gz
+            smoke_test: false
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release-cli-${{ matrix.label }}
+
+      - name: Build colophon-cli (release)
+        run: cargo build --release -p colophon-cli --target ${{ matrix.target }}
+
+      - name: Smoke test native CLI binary
+        if: matrix.smoke_test == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="target/${{ matrix.target }}/release/${{ matrix.bin_name }}"
+          "${BIN}" --version
+          "${BIN}" presets | grep -q "gallery-bottom-bar"
+          "${BIN}" validate presets/job-canon-kp108in.toml | grep -q "Config OK"
+          TMP_OUT="$(mktemp -d)"
+          trap 'rm -rf "${TMP_OUT}"' EXIT
+          "${BIN}" render \
+            --input tests/fixtures/sample_exif.jpg \
+            --output "${TMP_OUT}/smoke.jpeg" \
+            --style gallery-bottom-bar \
+            --profile print-4x6-300dpi \
+            --overwrite
+          test -s "${TMP_OUT}/smoke.jpeg"
+
+      - name: Package CLI archive (Windows)
+        if: matrix.archive_ext == 'zip'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          TARGET_TRIPLE: ${{ matrix.target }}
+          LABEL: ${{ matrix.label }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pkgName = "colophon-cli-v$env:VERSION-$env:LABEL"
+          $stageDir = Join-Path "stage" $pkgName
+          New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+          New-Item -ItemType Directory -Path "release-assets" -Force | Out-Null
+
+          Copy-Item "target\$env:TARGET_TRIPLE\release\colophon.exe" (Join-Path $stageDir "colophon.exe") -Force
+          if (Test-Path "presets") {
+            Copy-Item "presets" (Join-Path $stageDir "presets") -Recurse -Force
+          }
+          foreach ($doc in @("README.md", "README.zh-CN.md", "CHANGELOG.md", "LICENSE")) {
+            if (Test-Path $doc) {
+              Copy-Item $doc (Join-Path $stageDir $doc) -Force
+            }
+          }
+
+          $zipPath = Join-Path "release-assets" "$pkgName.zip"
+          Compress-Archive -Path $stageDir -DestinationPath $zipPath -CompressionLevel Optimal
+
+      - name: Package CLI archive (Unix)
+        if: matrix.archive_ext == 'tar.gz'
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          TARGET_TRIPLE: ${{ matrix.target }}
+          LABEL: ${{ matrix.label }}
+        run: |
+          set -euo pipefail
+          PKG_NAME="colophon-cli-v${VERSION}-${LABEL}"
+          STAGE_DIR="stage/${PKG_NAME}"
+          mkdir -p "${STAGE_DIR}" release-assets
+
+          cp "target/${TARGET_TRIPLE}/release/colophon" "${STAGE_DIR}/colophon"
+          chmod +x "${STAGE_DIR}/colophon"
+          if [ -d presets ]; then
+            cp -R presets "${STAGE_DIR}/presets"
+          fi
+          for doc in README.md README.zh-CN.md CHANGELOG.md LICENSE; do
+            if [ -f "${doc}" ]; then
+              cp "${doc}" "${STAGE_DIR}/${doc}"
+            fi
+          done
+
+          tar -C stage -czf "release-assets/${PKG_NAME}.tar.gz" "${PKG_NAME}"
+
+      - name: Upload CLI release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.label }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  build-desktop:
+    name: Build Desktop (${{ matrix.label }})
+    needs: verify-version
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: windows-x64
+            os: windows-latest
+            platform: windows
+          - label: linux-x64
+            os: ubuntu-latest
+            platform: linux
+          - label: macos
+            os: macos-14
+            platform: macos
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check desktop platform host availability
+        id: host
+        shell: bash
+        run: |
+          if [ -d "app/${{ matrix.platform }}" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::app/${{ matrix.platform }} not found; skipping ${{ matrix.platform }} desktop release bundle."
+          fi
+
+      - name: Install Linux desktop build dependencies
+        if: matrix.platform == 'linux' && steps.host.outputs.exists == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang \
+            cmake \
+            ninja-build \
+            pkg-config \
+            libgtk-3-dev \
+            liblzma-dev
+
+      - name: Install Rust toolchain
+        if: steps.host.outputs.exists == 'true'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        if: steps.host.outputs.exists == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release-desktop-${{ matrix.label }}
+
+      - name: Set up Flutter
+        if: steps.host.outputs.exists == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        if: steps.host.outputs.exists == 'true'
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build Flutter desktop release
+        if: steps.host.outputs.exists == 'true'
+        working-directory: app
+        run: flutter build ${{ matrix.platform }} --release
+
+      - name: Windows Authenticode signing hook (optional)
+        if: matrix.platform == 'windows' && steps.host.outputs.exists == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 }}
+          WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGN_CERT_BASE64) -or [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGN_CERT_PASSWORD)) {
+            Write-Host "::notice::Windows code signing secrets not configured; shipping unsigned Windows desktop bundle."
+            exit 0
+          }
+          # Placeholder hook: decode PFX to temp file and invoke signtool.exe on
+          # app\build\windows\x64\runner\Release\colophon_app.exe once a certificate is provisioned.
+          Write-Host "::notice::Windows signing secrets detected; configure signtool.exe invocation when signing certificate policy is finalized."
+
+      - name: macOS Developer ID signing and notarization hook (optional)
+        if: matrix.platform == 'macos' && steps.host.outputs.exists == 'true'
+        shell: bash
+        env:
+          APPLE_SIGN_CERT_BASE64: ${{ secrets.APPLE_SIGN_CERT_BASE64 }}
+          APPLE_SIGN_CERT_PASSWORD: ${{ secrets.APPLE_SIGN_CERT_PASSWORD }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APPLE_SIGN_CERT_BASE64}" ] || [ -z "${APPLE_SIGN_CERT_PASSWORD}" ] || [ -z "${APPLE_NOTARY_KEY}" ]; then
+            echo "::notice::Apple signing/notarization secrets not configured; shipping unsigned macOS desktop bundle."
+            exit 0
+          fi
+          # Placeholder hook: import Developer ID Application certificate into temporary keychain,
+          # run codesign --deep --options runtime, and submit via xcrun notarytool + stapler.
+          echo "::notice::Apple signing secrets detected; configure codesign/notarytool steps when Apple Developer account is provisioned."
+
+      - name: Linux release signing hook (optional)
+        if: matrix.platform == 'linux' && steps.host.outputs.exists == 'true'
+        shell: bash
+        env:
+          LINUX_GPG_PRIVATE_KEY: ${{ secrets.LINUX_GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${LINUX_GPG_PRIVATE_KEY}" ]; then
+            echo "::notice::Linux GPG signing secret not configured; shipping unsigned Linux desktop bundle."
+            exit 0
+          fi
+          # Placeholder hook: import GPG key and produce detached .asc signatures when configured.
+          echo "::notice::Linux GPG secret detected; configure detached signature step when release signing key is provisioned."
+
+      - name: Package Windows desktop bundle
+        if: matrix.platform == 'windows' && steps.host.outputs.exists == 'true'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          LABEL: ${{ matrix.label }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pkgName = "colophon-desktop-v$env:VERSION-$env:LABEL"
+          $stageDir = Join-Path "stage" $pkgName
+          New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+          New-Item -ItemType Directory -Path "release-assets" -Force | Out-Null
+
+          Copy-Item "app\build\windows\x64\runner\Release\*" $stageDir -Recurse -Force
+          if (Test-Path "presets") {
+            Copy-Item "presets" (Join-Path $stageDir "presets") -Recurse -Force
+          }
+          foreach ($doc in @("README.md", "README.zh-CN.md", "CHANGELOG.md", "LICENSE")) {
+            if (Test-Path $doc) {
+              Copy-Item $doc (Join-Path $stageDir $doc) -Force
+            }
+          }
+
+          $zipPath = Join-Path "release-assets" "$pkgName.zip"
+          Compress-Archive -Path $stageDir -DestinationPath $zipPath -CompressionLevel Optimal
+
+      - name: Package Linux desktop bundle
+        if: matrix.platform == 'linux' && steps.host.outputs.exists == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          LABEL: ${{ matrix.label }}
+        run: |
+          set -euo pipefail
+          PKG_NAME="colophon-desktop-v${VERSION}-${LABEL}"
+          STAGE_DIR="stage/${PKG_NAME}"
+          mkdir -p "${STAGE_DIR}" release-assets
+
+          cp -R app/build/linux/x64/release/bundle/. "${STAGE_DIR}/"
+          if [ -d presets ]; then
+            cp -R presets "${STAGE_DIR}/presets"
+          fi
+          for doc in README.md README.zh-CN.md CHANGELOG.md LICENSE; do
+            if [ -f "${doc}" ]; then
+              cp "${doc}" "${STAGE_DIR}/${doc}"
+            fi
+          done
+
+          tar -C stage -czf "release-assets/${PKG_NAME}.tar.gz" "${PKG_NAME}"
+
+      - name: Package macOS desktop bundle
+        if: matrix.platform == 'macos' && steps.host.outputs.exists == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          LABEL: ${{ matrix.label }}
+        run: |
+          set -euo pipefail
+          PKG_NAME="colophon-desktop-v${VERSION}-${LABEL}"
+          mkdir -p release-assets
+
+          APP_BUNDLE="app/build/macos/Build/Products/Release/Laxpud Colophon.app"
+          if [ ! -d "${APP_BUNDLE}" ]; then
+            APP_BUNDLE="$(find app/build/macos/Build/Products/Release -maxdepth 1 -name '*.app' | head -n 1)"
+          fi
+          if [ -z "${APP_BUNDLE}" ] || [ ! -d "${APP_BUNDLE}" ]; then
+            echo "::error::Built macOS .app bundle not found under app/build/macos/Build/Products/Release"
+            exit 1
+          fi
+
+          ditto -c -k --sequesterRsrc --keepParent "${APP_BUNDLE}" "release-assets/${PKG_NAME}.zip"
+
+      - name: Upload desktop release artifact
+        if: steps.host.outputs.exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.label }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  publish-release:
+    name: Checksums & Draft GitHub Release
+    needs:
+      - verify-version
+      - build-cli
+      - build-desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-bundle
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          cd release-bundle
+          FILES=( *.zip *.tar.gz )
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "::error::No release archives found in release-bundle"
+            exit 1
+          fi
+          LC_ALL=C sha256sum "${FILES[@]}" | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload consolidated release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle-${{ needs.verify-version.outputs.tag_name }}
+          path: release-bundle/*
+          if-no-files-found: error
+
+      - name: Dry-run summary
+        if: needs.verify-version.outputs.is_dry_run == 'true'
+        shell: bash
+        run: |
+          echo "Dry-run complete for ${{ needs.verify-version.outputs.tag_name }}. Skipping GitHub Release creation."
+          ls -lh release-bundle
+
+      - name: Create draft GitHub Release (tag push only)
+        if: needs.verify-version.outputs.is_dry_run == 'false' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify-version.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "::error::GitHub Release '${TAG}' already exists; refusing to force-overwrite."
+            exit 1
+          fi
+          gh release create "${TAG}" release-bundle/* \
+            --draft \
+            --title "Laxpud Colophon ${TAG}" \
+            --generate-notes

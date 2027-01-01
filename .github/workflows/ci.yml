@@ -4,11 +4,37 @@ on:
   push:
     branches:
       - main
+      - dev
   pull_request:
     branches:
       - main
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  version-check:
+    name: Version Consistency Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify single-source version consistency
+        run: python scripts/sync-version.py --check
+
   test:
     name: Test Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
@@ -37,3 +63,109 @@ jobs:
       - name: Run tests
         run: python -m unittest discover -s tests
 
+  rust:
+    name: Rust Workspace (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - ubuntu-latest
+          - macos-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run workspace tests
+        run: cargo test --workspace
+
+      - name: Run workspace clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  flutter:
+    name: Flutter App (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            host_dir: windows
+            ffi_lib_rel: ../target/debug/colophon_ffi.dll
+          - os: ubuntu-latest
+            host_dir: linux
+            ffi_lib_rel: ../target/debug/libcolophon_ffi.so
+          - os: macos-latest
+            host_dir: macos
+            ffi_lib_rel: ../target/debug/libcolophon_ffi.dylib
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check desktop host availability
+        id: host
+        shell: bash
+        run: |
+          if [ -d "app/${{ matrix.host_dir }}" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::app/${{ matrix.host_dir }} host directory not present; running Dart/FFI analysis and tests only."
+          fi
+
+      - name: Install Linux fonts and desktop dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            fonts-dejavu-core \
+            clang \
+            cmake \
+            ninja-build \
+            pkg-config \
+            libgtk-3-dev \
+            liblzma-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: flutter-ffi-${{ matrix.os }}
+
+      - name: Build Rust FFI shared library for smoke tests
+        run: cargo build -p colophon_ffi
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Analyze Flutter app
+        working-directory: app
+        run: flutter analyze
+
+      - name: Run Flutter tests (with live Rust FFI smoke test)
+        working-directory: app
+        env:
+          COLOPHON_FFI_DLL: ${{ matrix.ffi_lib_rel }}
+        run: flutter test

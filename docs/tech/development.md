@@ -2,62 +2,62 @@
 
 [返回技术入口][index]
 
-核对基线：`v0.1.0-python-prototype`（提交 `e4fe2c7`）。本文档集中维护本仓库的本地开发环境前提、测试分层、素材规范、注释语言与 Git 协作约定。
+核对基线：`0.2.0-dev`（提交 `60663d9`）。本文档集中维护本仓库的本地开发环境前提、测试分层、素材规范、注释语言与 Git 协作/版本约定。
 
 ## 一、本地开发与验证
 
-### 1. 冻结 Python 原型环境（`v0.1.0-python-prototype`）
+### 1. Rust 核心库与原生 CLI 工具链
 
-推荐使用 `uv` 管理本项目的 Python 虚拟环境和依赖（也兼容标准库 `venv`）：
+当前工作区包含 `crates/colophon-core`、`crates/colophon-cli` 与 `crates/colophon-ffi`，已在本机核实就绪：
+
+- `rustc 1.101.0` / `cargo 1.101.0`（`stable-x86_64-pc-windows-msvc`）
+- Visual Studio Build Tools 2026（含 VC 工具链）
+
+常用校验命令：
+
+```powershell
+cargo test --workspace
+cargo clippy --workspace --all-targets
+```
+
+### 2. Flutter 桌面端工具链
+
+Windows 桌面端已在本机通过 Scoop 安装并核实就绪：
+
+- Flutter `3.50.4`（channel stable）/ Dart `3.14.4`
+- 已启用 `enable-windows-desktop` 与 Windows 开发者模式（供 Cargokit 与 `file_selector` 符号链接使用）
+- Visual Studio 生成工具 2026（`18.5.2`）与 Windows 10 SDK（`10.0.26100.0`）
+
+常用联调与验证命令：
+
+- 修改 `crates/colophon-ffi/src/api/` 后，在 `app/` 运行 `flutter_rust_bridge_codegen generate` 重新生成绑定（不手改 `app/lib/src/rust/`）。
+- 先构建 `cargo build -p colophon_ffi`（生成供 FFI 冒烟测试加载的动态库），再在 `app/` 运行：
+
+```powershell
+flutter analyze
+flutter test
+flutter build windows --debug
+```
+
+- Android SDK / NDK、Apple 签名证书与 OpenHarmony Flutter 工具链留待外部环境就绪后按需接入。
+
+### 3. 冻结 Python 原型环境（`v0.1.0-python-prototype`）
+
+冻结 Python CLI 推荐使用 `uv` 管理虚拟环境与依赖（也兼容标准库 `venv`）：
 
 ```powershell
 uv venv
 uv pip install -e .
-```
-
-推荐 `uv` 的原因：
-
-- 创建虚拟环境和安装依赖速度快，适合接入 CI 和自动化脚本。
-- 不改变 Python 包结构，仍然兼容普通 `pip` 和 `venv`。
-- 仅作为开发工具偏好，不是终端用户运行时依赖。
-
-默认单元测试命令：
-
-```powershell
 python -m unittest discover -s tests
 ```
 
-Windows CLI 打包与冒烟验证见 [Windows CLI 打包验证](packaging.md)；Tauri 原型运行方式见 [Tauri GUI 技术原型](gui-prototype.md)。
-
-### 2. 阶段 1 Rust 工具链（已核实就绪）
-
-本机已核实安装以下工具链，可用于阶段 1 初始化 `colophon-core` 与 `colophon-cli`：
-
-- `rustc 1.101.0` / `cargo 1.101.0`
-- 默认工具链：`stable-x86_64-pc-windows-msvc`
-- 原生构建工具：Visual Studio Build Tools 2026（含 VC 工具链）
-
-进入阶段 1 建立 Cargo Workspace 后，默认使用 `cargo test` 验证核心库与 CLI。
-
-### 3. 阶段 2 Flutter 工具链（Windows 桌面端已核实就绪）
-
-本机已通过 Scoop 安装并核实以下环境，可用于阶段 2 搭建 Windows 桌面端工作台：
-
-- Flutter `3.50.4`（channel stable）/ Dart `3.14.4`
-- 已启用 `enable-windows-desktop`
-- Visual Studio 生成工具 2026（`18.5.2`）与 Windows 10 SDK（`10.0.26100.0`）已通过 `flutter doctor -v` 校验
-- Windows 开发者模式（符号链接支持）已启用，供 Cargokit 与 `file_selector` 等桌面插件使用。
-- 常用联调与验证命令：
-  - 修改 `crates/colophon-ffi/src/api/` 后在 `app/` 运行 `flutter_rust_bridge_codegen generate`
-  - `cargo test --workspace` 与 `cargo build -p colophon_ffi`（生成供 FFI 冒烟测试加载的 `target/debug/colophon_ffi.dll`）
-  - 在 `app/` 运行 `flutter analyze`、`flutter test` 与 `flutter build windows --debug`
-- Android SDK 留待阶段 3 移动端适配时按需安装。
+Windows 旧版 PyInstaller 打包记录见 [Windows CLI 打包验证](packaging.md)；Tauri 原型运行方式见 [Tauri GUI 技术原型](gui-prototype.md)。
 
 ## 二、文档维护与双语约定
 
-- 根目录双语入口采用英文 `README.md` 与中文正式译文 `README.zh-CN.md`；当 README 公共事实发生实质变化时，中英文版本需同步维护，保持同等信息量。
+- 根目录双语入口采用英文 `README.md` / `CHANGELOG.md` 与中文正式译文 `README.zh-CN.md` / `CHANGELOG.zh-CN.md`；当公共事实或版本变更记录更新时，中英文版本需同步维护，保持同等信息量。
 - 内部技术文档、契约、规划与讨论默认使用中文。
-- 文档重构、迁移或里程碑文档同步节点后，优先运行 `agent-docs-maintainer` 的 `audit_docs.py` 检查断链、锚点、技术文档源码路径、`CLAUDE.md` 引用与孤儿文档。
+- 文档重构、迁移或里程碑文档同步节点后，优先运行 `project-docs` 技能的 `audit_docs.py` 检查断链、锚点、技术文档源码路径、`CLAUDE.md` 引用与孤儿文档。
 
 ## 三、代码注释与命名语言
 
@@ -87,12 +87,17 @@ local/real-tests/output/
 
 真实照片体积大、可能包含设备/时间/位置等隐私 EXIF，也可能涉及版权授权，因此禁止直接提交。允许提交到 `tests/fixtures/` 的素材必须满足：体积小（建议小于 200 KB）、已脱敏、来源清楚且可自由分发。现有合成 fixture 说明见 [tests/fixtures/README.md](../../tests/fixtures/README.md)。
 
-## 五、Git 管理
+## 五、Git 分支、版本同步与提交约定
 
-- 版本演进交给 Git commit 和 tag，不再创建 `v0.5.py` 这类带版本号的脚本文件。
-- 旧实现保留在 `legacy/` 中作为迁移参考。
-- 原始工作照片、生成输出、缓存、虚拟环境与构建产物不提交。
-- 提交信息遵循 Conventional Commits（`type(scope): concise summary`），每个 body bullet 独立换行（命令行提交使用多个 `-m` 参数），提交后用 `git log -1 --format=full` 核验。
-- 修改 Python 代码提交前至少运行 `python -m unittest discover -s tests`；修改文档提交前运行文档审计脚本。
+- **分支纪律**：`main` 仅保留正式发布态与不可变 `vX.Y.Z` tag；日常开发在 `dev` 进行，大改动或并行任务按需从 `dev` 拉特性分支（`feat/*`、`fix/*`、`refactor/*`）或 `git worktree` 完成后合回 `dev`。准备发版时显式调用 `git-release-standard` 执行只读预检与发布清单。
+- **单一版本源**：`Cargo.toml` 的 `[workspace.package].version` 是唯一版本源，`crates/*/Cargo.toml` 通过 `version.workspace = true` 继承，`app/pubspec.yaml` 由 [scripts/sync-version.py](../../scripts/sync-version.py) 同步为 `<semver>+<build_number>`（`pyproject.toml` 冻结于 `v0.1.0-python-prototype`，不参与同步）。常用命令：
+
+```powershell
+python scripts/sync-version.py --check
+python scripts/sync-version.py --set 0.2.0 --build-number 1
+```
+
+- **变更记录**：在 `dev`（或特性分支）引入用户可感知变更时，同步追加到 `CHANGELOG.md` 与 `CHANGELOG.zh-CN.md` 的 `## [Unreleased]` 节下。
+- **资产与提交**：版本演进交给 Git commit 和 tag，不创建 `v0.5.py` 等带版本号脚本；保留 `legacy/`；不提交原始工作照片、生成输出、缓存、虚拟环境与构建产物。提交信息遵循 Conventional Commits（`type(scope): concise summary`），每个 body bullet 独立换行（命令行使用多个 `-m` 参数），提交后用 `git log -1 --format=full` 核验。
 
 [index]: index.md

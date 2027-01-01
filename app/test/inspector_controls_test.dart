@@ -61,9 +61,14 @@ void _sendPointerScroll(
 }
 
 void main() {
+  BoxDecoration? containerDecoration(WidgetTester tester, Finder finder) {
+    final container = tester.widget<AnimatedContainer>(finder);
+    return container.decoration as BoxDecoration?;
+  }
+
   group('PrecisionSlider wheel activation & inline editing', () {
     testWidgets(
-      'inactive slider ignores mouse wheel and lets outer ListView scroll; clicking activates wheel fine-tuning and blocks outer scroll',
+      'inactive slider ignores mouse wheel and lets outer ListView scroll; clicking activates clean border highlight (no text badge) and blocks outer scroll',
       (WidgetTester tester) async {
         final scrollController = ScrollController();
         addTearDown(scrollController.dispose);
@@ -111,9 +116,14 @@ void main() {
 
         final sliderFinder = find.byType(Slider);
         final sliderCenter = tester.getCenter(sliderFinder);
+        final containerFinder = find.byKey(PrecisionSlider.containerKey);
 
-        // 1. Before activation: scrolling does not alter slider value and scrolls ListView.
+        // 1. Before activation: no text badge, transparent border, wheel scrolls outer ListView.
         expect(find.text('滚轮微调'), findsNothing);
+        expect(
+          containerDecoration(tester, containerFinder)?.border?.top.color,
+          equals(Colors.transparent),
+        );
         _sendPointerScroll(tester, sliderCenter, const Offset(0, 120));
         await tester.pumpAndSettle();
         expect(currentValue, closeTo(0.04, 1e-6));
@@ -126,7 +136,11 @@ void main() {
         // 2. Click slider label to activate without jumping the value.
         await tester.tap(find.text('字号'));
         await tester.pumpAndSettle();
-        expect(find.text('滚轮微调'), findsOneWidget);
+        expect(find.text('滚轮微调'), findsNothing);
+        expect(
+          containerDecoration(tester, containerFinder)?.border?.top.color,
+          isNot(equals(Colors.transparent)),
+        );
         expect(currentValue, closeTo(0.04, 1e-6));
         final activeStartOffset = scrollController.offset;
 
@@ -152,22 +166,30 @@ void main() {
         expect(currentValue, closeTo(0.04, 1e-6));
         expect(changeStartCount, equals(1));
 
-        // 3. Click outside to deactivate -> wheel no longer changes value and resumes outer scrolling.
+        // 3. Click outside to deactivate -> border returns transparent, wheel resumes outer scrolling.
         await tester.tap(find.text('外部区域'));
         await tester.pumpAndSettle();
         expect(find.text('滚轮微调'), findsNothing);
+        expect(
+          containerDecoration(tester, containerFinder)?.border?.top.color,
+          equals(Colors.transparent),
+        );
 
         _sendPointerScroll(tester, sliderCenter, const Offset(0, 120));
         await tester.pumpAndSettle();
         expect(currentValue, closeTo(0.04, 1e-6));
         expect(scrollController.offset, greaterThan(0));
 
-        // 4. Clicking directly on the Slider track also activates wheel fine-tuning.
+        // 4. Clicking directly on the Slider track also activates wheel fine-tuning without text badge.
         scrollController.jumpTo(0);
         await tester.pumpAndSettle();
         await tester.tap(sliderFinder);
         await tester.pumpAndSettle();
-        expect(find.text('滚轮微调'), findsOneWidget);
+        expect(find.text('滚轮微调'), findsNothing);
+        expect(
+          containerDecoration(tester, containerFinder)?.border?.top.color,
+          isNot(equals(Colors.transparent)),
+        );
         final afterTrackTap = currentValue;
         _sendPointerScroll(tester, sliderCenter, const Offset(0, -100));
         await tester.pumpAndSettle();
@@ -177,7 +199,146 @@ void main() {
     );
 
     testWidgets(
-      'top-right numeric badge supports click-to-edit, clamping, Esc cancel, blur commit, and invalid rollback',
+      'double-tapping circular slider thumb resets to defaultValue while double-tapping empty track does not reset',
+      (WidgetTester tester) async {
+        const min = 0.008;
+        const max = 0.08;
+        const defaultVal = 0.04;
+        var currentValue = 0.068;
+        double? lastChangeEndValue;
+        var resetViaCallbackCount = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: applyColophonInputTheme(
+              buildColophonTheme(platform: TargetPlatform.windows),
+            ),
+            home: Scaffold(
+              body: SizedBox(
+                width: 320,
+                child: StatefulBuilder(
+                  builder: (context, setState) {
+                    return Column(
+                      children: [
+                        PrecisionSlider(
+                          key: const ValueKey<String>('default-value-slider'),
+                          label: '字号',
+                          value: currentValue,
+                          min: min,
+                          max: max,
+                          defaultValue: defaultVal,
+                          valueLabel:
+                              '${(currentValue * 100).toStringAsFixed(1)}%',
+                          onChanged: (v) => setState(() => currentValue = v),
+                          onChangeEnd: (v) => lastChangeEndValue = v,
+                        ),
+                        PrecisionSlider(
+                          key: const ValueKey<String>('on-reset-slider'),
+                          label: '模糊半径',
+                          value: currentValue,
+                          min: min,
+                          max: max,
+                          valueLabel:
+                              '${(currentValue * 100).toStringAsFixed(1)}%',
+                          onChanged: (v) => setState(() => currentValue = v),
+                          onReset: () {
+                            resetViaCallbackCount++;
+                            setState(() => currentValue = defaultVal);
+                          },
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final firstSlider = find.descendant(
+          of: find.byKey(const ValueKey<String>('default-value-slider')),
+          matching: find.byType(Slider),
+        );
+        final sliderTopLeft = tester.getTopLeft(firstSlider);
+        final sliderSize = tester.getSize(firstSlider);
+
+        Offset thumbOffsetFor(double v) {
+          final dx = PrecisionSlider.computeThumbCenterX(
+            sliderWidth: sliderSize.width,
+            value: v,
+            min: min,
+            max: max,
+          );
+          return Offset(sliderTopLeft.dx + dx, sliderTopLeft.dy + sliderSize.height / 2);
+        }
+
+        // 1. Double-tap directly on circular thumb -> resets to defaultValue and triggers onChangeEnd.
+        final thumbPos = thumbOffsetFor(currentValue);
+        await tester.tapAt(thumbPos);
+        await tester.pump(const Duration(milliseconds: 120));
+        await tester.tapAt(thumbPos);
+        await tester.pumpAndSettle();
+        expect(currentValue, closeTo(defaultVal, 1e-6));
+        expect(lastChangeEndValue, closeTo(defaultVal, 1e-6));
+
+        // 2. Single tap on empty track jumps normally (not broken by double-tap detection).
+        final rightTrackPos = thumbOffsetFor(0.072);
+        await tester.tapAt(rightTrackPos);
+        await tester.pumpAndSettle();
+        expect(currentValue, closeTo(0.072, 0.004));
+
+        // 3. Double-tap on empty track far from the thumb -> jumps there, must NOT reset to defaultValue.
+        final farLeftTrackPos = thumbOffsetFor(0.014);
+        await tester.tapAt(farLeftTrackPos);
+        await tester.pump(const Duration(milliseconds: 120));
+        await tester.tapAt(farLeftTrackPos);
+        await tester.pumpAndSettle();
+        expect(currentValue, closeTo(0.014, 0.004));
+        expect((currentValue - defaultVal).abs(), greaterThan(0.015));
+
+        // 4. Slow two taps (> 350ms apart) on thumb do NOT trigger reset.
+        final slowThumbPos = thumbOffsetFor(currentValue);
+        await tester.tapAt(slowThumbPos);
+        await tester.pump(const Duration(milliseconds: 420));
+        await tester.tapAt(slowThumbPos);
+        await tester.pumpAndSettle();
+        expect((currentValue - defaultVal).abs(), greaterThan(0.015));
+
+        // 5. Dragging the thumb smoothly still works normally.
+        final dragStart = thumbOffsetFor(currentValue);
+        await tester.dragFrom(dragStart, const Offset(120, 0));
+        await tester.pumpAndSettle();
+        expect(currentValue, greaterThan(0.045));
+
+        // 6. Double-tapping thumb also triggers onReset callback when provided.
+        final secondSlider = find.descendant(
+          of: find.byKey(const ValueKey<String>('on-reset-slider')),
+          matching: find.byType(Slider),
+        );
+        final secondTopLeft = tester.getTopLeft(secondSlider);
+        final secondSize = tester.getSize(secondSlider);
+        final secondThumbDx = PrecisionSlider.computeThumbCenterX(
+          sliderWidth: secondSize.width,
+          value: currentValue,
+          min: min,
+          max: max,
+        );
+        final secondThumbPos = Offset(
+          secondTopLeft.dx + secondThumbDx,
+          secondTopLeft.dy + secondSize.height / 2,
+        );
+        await tester.tapAt(secondThumbPos);
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.tapAt(secondThumbPos);
+        await tester.pumpAndSettle();
+        expect(resetViaCallbackCount, equals(1));
+        expect(currentValue, closeTo(defaultVal, 1e-6));
+      },
+    );
+
+    testWidgets(
+      'top-right numeric box keeps identical outer geometry across resting and edit modes, with auto-select, clamping, Esc cancel, blur commit, and invalid rollback',
       (WidgetTester tester) async {
         var currentValue = 0.04;
         var commitCount = 0;
@@ -221,10 +382,34 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Enter edit mode by tapping the value label.
+        final valueBoxFinder = find.byKey(PrecisionSlider.valueBoxKey);
+        final restingRect = tester.getRect(valueBoxFinder);
+        final restingSize = tester.getSize(valueBoxFinder);
+        final restingRadius = containerDecoration(
+          tester,
+          valueBoxFinder,
+        )?.borderRadius;
+
+        // Enter edit mode by tapping the value label; outer box geometry must stay identical.
         await tester.tap(find.text('4.0%'));
         await tester.pumpAndSettle();
         expect(find.byType(TextField), findsOneWidget);
+
+        final editingRect = tester.getRect(valueBoxFinder);
+        final editingSize = tester.getSize(valueBoxFinder);
+        final editingRadius = containerDecoration(
+          tester,
+          valueBoxFinder,
+        )?.borderRadius;
+        expect(editingRect, equals(restingRect));
+        expect(editingSize, equals(restingSize));
+        expect(editingRadius, equals(restingRadius));
+
+        // Text should be auto-selected on entry.
+        final editField = tester.widget<TextField>(find.byType(TextField));
+        expect(editField.controller?.text, equals('4.0'));
+        expect(editField.controller?.selection.baseOffset, equals(0));
+        expect(editField.controller?.selection.extentOffset, equals(3));
 
         // Submit plain number without '%' via Enter.
         await tester.enterText(find.byType(TextField), '5.5');
@@ -234,6 +419,7 @@ void main() {
         expect(currentValue, closeTo(0.055, 1e-6));
         expect(find.text('5.5%'), findsOneWidget);
         expect(commitCount, equals(1));
+        expect(tester.getRect(valueBoxFinder), equals(restingRect));
 
         // Submit value with '%' by tapping outside (blur commit).
         await tester.tap(find.text('5.5%'));
@@ -285,6 +471,163 @@ void main() {
         expect(currentValue, closeTo(0.008, 1e-6));
         expect(find.text('0.8%'), findsOneWidget);
         expect(commitCount, equals(commitsBeforeInvalid));
+      },
+    );
+
+    testWidgets(
+      'Lightroom-style - and + stepper buttons step value, trigger onChangeEnd, clamp and disable at bounds, and fit compact sidebar widths cleanly',
+      (WidgetTester tester) async {
+        var currentValue = 0.01;
+        double? lastChangeEnd;
+        var changeEndCount = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: applyColophonInputTheme(
+              buildColophonTheme(platform: TargetPlatform.windows),
+            ),
+            home: Scaffold(
+              body: SizedBox(
+                width: 300,
+                child: StatefulBuilder(
+                  builder: (context, setState) {
+                    return ListView(
+                      padding: const EdgeInsets.all(14),
+                      children: [
+                        PrecisionSlider(
+                          key: const ValueKey<String>('stepper-target'),
+                          label: '模糊半径',
+                          value: currentValue,
+                          min: 0.008,
+                          max: 0.012,
+                          step: 0.001,
+                          valueLabel:
+                              '${(currentValue * 100).toStringAsFixed(1)}%',
+                          onChanged: (v) => setState(() => currentValue = v),
+                          onChangeEnd: (v) {
+                            lastChangeEnd = v;
+                            changeEndCount++;
+                          },
+                        ),
+                        // Verify common long labels fit cleanly at 300px without overflow.
+                        for (final label in const [
+                          '字号',
+                          '字距',
+                          'Logo 高度',
+                          '白边宽度',
+                          '三边边距（上/左/右）',
+                        ])
+                          PrecisionSlider(
+                            label: label,
+                            value: 0.04,
+                            min: 0.0,
+                            max: 0.35,
+                            valueLabel: '4.0%',
+                            onChanged: (_) {},
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        final target = find.byKey(const ValueKey<String>('stepper-target'));
+        final decFinder = find.descendant(
+          of: target,
+          matching: find.byKey(PrecisionSlider.decrementButtonKey),
+        );
+        final valFinder = find.descendant(
+          of: target,
+          matching: find.byKey(PrecisionSlider.valueBoxKey),
+        );
+        final incFinder = find.descendant(
+          of: target,
+          matching: find.byKey(PrecisionSlider.incrementButtonKey),
+        );
+
+        // Stepper buttons and value box share identical height and vertical alignment.
+        expect(
+          tester.getSize(decFinder).height,
+          equals(tester.getSize(valFinder).height),
+        );
+        expect(
+          tester.getSize(incFinder).height,
+          equals(tester.getSize(valFinder).height),
+        );
+        expect(
+          tester.getCenter(decFinder).dy,
+          closeTo(tester.getCenter(valFinder).dy, 0.5),
+        );
+        expect(
+          tester.getCenter(incFinder).dy,
+          closeTo(tester.getCenter(valFinder).dy, 0.5),
+        );
+
+        bool buttonSemanticsEnabled(Finder buttonFinder) {
+          final semantics = tester.widget<Semantics>(
+            find.descendant(of: buttonFinder, matching: find.byType(Semantics)).first,
+          );
+          return semantics.properties.enabled ?? false;
+        }
+
+        // Click + twice to reach max (0.010 -> 0.011 -> 0.012).
+        expect(buttonSemanticsEnabled(decFinder), isTrue);
+        expect(buttonSemanticsEnabled(incFinder), isTrue);
+
+        await tester.tap(incFinder);
+        await tester.pumpAndSettle();
+        expect(currentValue, closeTo(0.011, 1e-6));
+        expect(lastChangeEnd, closeTo(0.011, 1e-6));
+        expect(changeEndCount, equals(1));
+
+        // Clicking + also activates focus so mouse wheel works right away.
+        final sliderCenter = tester.getCenter(
+          find.descendant(of: target, matching: find.byType(Slider)),
+        );
+        _sendPointerScroll(tester, sliderCenter, const Offset(0, -100));
+        await tester.pumpAndSettle();
+        expect(currentValue, closeTo(0.012, 1e-6));
+
+        // At max: + button is disabled and tapping it does nothing.
+        expect(buttonSemanticsEnabled(incFinder), isFalse);
+        expect(buttonSemanticsEnabled(decFinder), isTrue);
+        final endCountAtMax = changeEndCount;
+        await tester.tap(incFinder);
+        await tester.pumpAndSettle();
+        expect(currentValue, closeTo(0.012, 1e-6));
+        expect(changeEndCount, equals(endCountAtMax));
+
+        // Click - 4 times to reach min (0.012 -> 0.011 -> 0.010 -> 0.009 -> 0.008).
+        for (var i = 0; i < 4; i++) {
+          await tester.tap(decFinder);
+          await tester.pumpAndSettle();
+        }
+        expect(currentValue, closeTo(0.008, 1e-6));
+        expect(lastChangeEnd, closeTo(0.008, 1e-6));
+
+        // At min: - button is disabled and tapping it does nothing.
+        expect(buttonSemanticsEnabled(decFinder), isFalse);
+        expect(buttonSemanticsEnabled(incFinder), isTrue);
+        final endCountAtMin = changeEndCount;
+        await tester.tap(decFinder);
+        await tester.pumpAndSettle();
+        expect(currentValue, closeTo(0.008, 1e-6));
+        expect(changeEndCount, equals(endCountAtMin));
+
+        // Clicking + while in inline edit mode commits typed text, exits edit mode, and steps.
+        await tester.tap(valFinder);
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsOneWidget);
+        await tester.enterText(find.byType(TextField), '1.0');
+        await tester.tap(incFinder);
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsNothing);
+        expect(currentValue, closeTo(0.011, 1e-6));
       },
     );
   });

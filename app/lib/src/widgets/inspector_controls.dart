@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -213,12 +216,14 @@ class InspectorChoiceButton extends StatelessWidget {
 }
 
 /// Precision slider with:
-/// - Click-to-activate focus state that enables vertical/horizontal mouse-wheel
-///   fine adjustment without scrolling ancestor scroll views (and leaves outer
-///   scrolling untouched when inactive).
-/// - Click-to-edit top-right numeric value badge supporting Enter/blur commit,
-///   Escape cancel, clamping to `[min, max]`, and invalid-input rollback.
-/// - Double-tap on the label to reset to preset default when [onReset] is set.
+/// - Click-to-activate focus state (clean container border highlight without
+///   extra text badges) that enables vertical/horizontal mouse-wheel fine
+///   adjustment without scrolling ancestor scroll views.
+/// - Double-tap on the circular slider thumb (or label) to reset to
+///   [defaultValue] or invoke [onReset].
+/// - Lightroom-style unified `[-]` `[value]` `[+]` header controls where the
+///   numeric value box preserves identical outer geometry across resting,
+///   hover, and inline-editing states.
 class PrecisionSlider extends StatefulWidget {
   const PrecisionSlider({
     super.key,
@@ -230,10 +235,35 @@ class PrecisionSlider extends StatefulWidget {
     required this.onChanged,
     this.unit = 'ratio',
     this.step,
+    this.defaultValue,
     this.onChangeStart,
+    this.onChangeEnd,
     this.onCommitted,
     this.onReset,
   });
+
+  static const Key containerKey = ValueKey<String>(
+    'precision-slider-container',
+  );
+  static const Key valueBoxKey = ValueKey<String>('precision-slider-value-box');
+  static const Key decrementButtonKey = ValueKey<String>(
+    'precision-slider-decrement',
+  );
+  static const Key incrementButtonKey = ValueKey<String>(
+    'precision-slider-increment',
+  );
+
+  static const double _kSliderOverlayRadius = 14.0;
+  static const double _kSliderThumbRadius = 8.0;
+  static const double _kThumbDoubleTapHitRadius = 20.0;
+  static const double _kThumbDoubleTapSlop = 14.0;
+  static const double _kThumbDragCancelSlop = 8.0;
+  static const Duration _kThumbDoubleTapTimeout = Duration(milliseconds: 350);
+
+  static const double _kControlHeight = 24.0;
+  static const double _kValueBoxWidth = 60.0;
+  static const double _kStepperButtonWidth = 22.0;
+  static const double _kControlRadius = 5.0;
 
   final String label;
   final double value;
@@ -242,8 +272,10 @@ class PrecisionSlider extends StatefulWidget {
   final String valueLabel;
   final String unit;
   final double? step;
+  final double? defaultValue;
   final VoidCallback? onChangeStart;
   final ValueChanged<double> onChanged;
+  final ValueChanged<double>? onChangeEnd;
   final ValueChanged<double>? onCommitted;
   final VoidCallback? onReset;
 
@@ -265,6 +297,27 @@ class PrecisionSlider extends StatefulWidget {
     return parsed;
   }
 
+  /// Computes the circular thumb center X coordinate inside a [Slider] of width
+  /// [sliderWidth] using the same track inset formula as [RoundedRectSliderTrackShape].
+  static double computeThumbCenterX({
+    required double sliderWidth,
+    required double value,
+    required double min,
+    required double max,
+    EdgeInsets? sliderPadding,
+    TextDirection textDirection = TextDirection.ltr,
+  }) {
+    final clamped = value.clamp(min, max).toDouble();
+    final span = max - min;
+    final t = span > 0 ? ((clamped - min) / span).clamp(0.0, 1.0) : 0.0;
+    final visualT = textDirection == TextDirection.rtl ? 1.0 - t : t;
+    final defaultInset = math.max(_kSliderOverlayRadius, _kSliderThumbRadius);
+    final leftInset = sliderPadding?.left ?? defaultInset;
+    final rightInset = sliderPadding?.right ?? defaultInset;
+    final trackWidth = math.max(0.0, sliderWidth - leftInset - rightInset);
+    return leftInset + visualT * trackWidth;
+  }
+
   @override
   State<PrecisionSlider> createState() => _PrecisionSliderState();
 }
@@ -280,12 +333,21 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
   bool _wheelTransactionStarted = false;
   bool _cancelEditRequested = false;
 
+  Timer? _thumbDoubleTapTimer;
+  Offset? _lastThumbDownPosition;
+  Duration? _lastThumbDownTimeStamp;
+  bool _lastThumbDownWasOnThumb = false;
+  int? _suppressedPointer;
+  bool _suppressSliderCallbacks = false;
+
   double get _effectiveStep {
     if (widget.step != null) return widget.step!;
     if (widget.unit == 'ratio') return 0.001;
     if (widget.unit == 'px') return 1.0;
     return 0.5;
   }
+
+  bool get _canReset => widget.onReset != null || widget.defaultValue != null;
 
   @override
   void initState() {
@@ -317,6 +379,7 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
 
   @override
   void dispose() {
+    _resetThumbTapTracking();
     _sliderFocusNode
       ..removeListener(_onSliderFocusChanged)
       ..dispose();
@@ -325,6 +388,14 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
       ..dispose();
     _editController.dispose();
     super.dispose();
+  }
+
+  void _resetThumbTapTracking() {
+    _thumbDoubleTapTimer?.cancel();
+    _thumbDoubleTapTimer = null;
+    _lastThumbDownPosition = null;
+    _lastThumbDownTimeStamp = null;
+    _lastThumbDownWasOnThumb = false;
   }
 
   void _onSliderFocusChanged() {
@@ -358,6 +429,123 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
     }
     if (!_sliderFocusNode.hasFocus) {
       _sliderFocusNode.requestFocus();
+    }
+  }
+
+  void _commitDiscreteValue(double nextValue) {
+    final cleaned = (nextValue * 1000000).round() / 1000000;
+    final clamped = cleaned.clamp(widget.min, widget.max).toDouble();
+    if ((clamped - widget.value).abs() < 1e-9) return;
+
+    widget.onChangeStart?.call();
+    widget.onChanged(clamped);
+    widget.onChangeEnd?.call(clamped);
+    widget.onCommitted?.call(clamped);
+  }
+
+  void _triggerReset() {
+    _resetThumbTapTracking();
+    if (widget.onReset != null) {
+      widget.onReset!();
+      if (widget.defaultValue != null) {
+        final target = widget.defaultValue!
+            .clamp(widget.min, widget.max)
+            .toDouble();
+        if ((target - widget.value).abs() >= 1e-9) {
+          widget.onChangeEnd?.call(target);
+        }
+      }
+      return;
+    }
+    if (widget.defaultValue != null) {
+      _commitDiscreteValue(widget.defaultValue!);
+    }
+  }
+
+  void _handleSliderPointerDown(
+    BuildContext context,
+    PointerDownEvent event,
+    double sliderWidth,
+  ) {
+    if (_suppressedPointer == null) {
+      _suppressSliderCallbacks = false;
+    }
+    _activateSlider();
+
+    final isPrimary =
+        (event.buttons & kPrimaryButton) != 0 ||
+        (event.kind != PointerDeviceKind.mouse && event.buttons == 0);
+    if (!isPrimary || !_canReset) {
+      _resetThumbTapTracking();
+      return;
+    }
+
+    final textDirection = Directionality.of(context);
+    final resolvedPadding = SliderTheme.of(
+      context,
+    ).padding?.resolve(textDirection);
+    final thumbCenterX = PrecisionSlider.computeThumbCenterX(
+      sliderWidth: sliderWidth,
+      value: widget.value,
+      min: widget.min,
+      max: widget.max,
+      sliderPadding: resolvedPadding,
+      textDirection: textDirection,
+    );
+    final hitThumb =
+        (event.localPosition.dx - thumbCenterX).abs() <=
+        PrecisionSlider._kThumbDoubleTapHitRadius;
+
+    final lastPos = _lastThumbDownPosition;
+    final withinTime =
+        _thumbDoubleTapTimer?.isActive == true &&
+        (_lastThumbDownTimeStamp == null ||
+            event.timeStamp == Duration.zero ||
+            _lastThumbDownTimeStamp == Duration.zero ||
+            (event.timeStamp - _lastThumbDownTimeStamp!) <=
+                PrecisionSlider._kThumbDoubleTapTimeout);
+    final withinSlop =
+        lastPos != null &&
+        (event.localPosition - lastPos).distance <=
+            PrecisionSlider._kThumbDoubleTapSlop;
+
+    if (_lastThumbDownWasOnThumb && hitThumb && withinTime && withinSlop) {
+      _resetThumbTapTracking();
+      _suppressedPointer = event.pointer;
+      _suppressSliderCallbacks = true;
+      _triggerReset();
+      return;
+    }
+
+    _resetThumbTapTracking();
+    if (hitThumb) {
+      _lastThumbDownPosition = event.localPosition;
+      _lastThumbDownTimeStamp = event.timeStamp;
+      _lastThumbDownWasOnThumb = true;
+      _thumbDoubleTapTimer = Timer(
+        PrecisionSlider._kThumbDoubleTapTimeout,
+        _resetThumbTapTracking,
+      );
+    }
+  }
+
+  void _handleSliderPointerMove(PointerMoveEvent event) {
+    final lastPos = _lastThumbDownPosition;
+    if (lastPos != null &&
+        (event.localPosition - lastPos).distance >
+            PrecisionSlider._kThumbDragCancelSlop) {
+      _resetThumbTapTracking();
+    }
+  }
+
+  void _handleSliderPointerUpOrCancel(PointerEvent event) {
+    if (_suppressedPointer == event.pointer) {
+      _suppressedPointer = null;
+      Future<void>.microtask(() {
+        if (_suppressedPointer == null) {
+          _suppressSliderCallbacks = false;
+        }
+      });
     }
   }
 
@@ -397,6 +585,25 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
     widget.onChanged(clamped);
   }
 
+  void _stepBy(double direction) {
+    _resetThumbTapTracking();
+    var baseValue = widget.value;
+    if (_isEditing) {
+      final parsed = _commitEdit(notify: false);
+      if (parsed != null) {
+        baseValue = parsed;
+      }
+    }
+    _activateSlider();
+
+    final raw = baseValue + direction * _effectiveStep;
+    final cleaned = (raw * 1000000).round() / 1000000;
+    final clamped = cleaned.clamp(widget.min, widget.max).toDouble();
+    if ((clamped - widget.value).abs() < 1e-9) return;
+
+    _commitDiscreteValue(clamped);
+  }
+
   String _editableTextForValue() {
     if (widget.unit == 'ratio') {
       return (widget.value * 100).toStringAsFixed(1);
@@ -406,6 +613,7 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
 
   void _startEditing() {
     if (_isEditing) return;
+    _resetThumbTapTracking();
     final initialText = _editableTextForValue();
     _editController.value = TextEditingValue(
       text: initialText,
@@ -418,12 +626,16 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _isEditing) {
         _editFocusNode.requestFocus();
+        _editController.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: _editController.text.length,
+        );
       }
     });
   }
 
-  void _commitEdit() {
-    if (!_isEditing) return;
+  double? _commitEdit({bool notify = true}) {
+    if (!_isEditing) return null;
     final raw = _editController.text;
     setState(() {
       _isEditing = false;
@@ -433,13 +645,13 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
     }
 
     final parsed = PrecisionSlider.parseNumericInput(raw, unit: widget.unit);
-    if (parsed == null) return;
+    if (parsed == null) return null;
     final cleaned = (parsed * 1000000).round() / 1000000;
     final clamped = cleaned.clamp(widget.min, widget.max).toDouble();
-    if ((clamped - widget.value).abs() < 1e-9) return;
-
-    widget.onChangeStart?.call();
-    (widget.onCommitted ?? widget.onChanged)(clamped);
+    if (notify) {
+      _commitDiscreteValue(clamped);
+    }
+    return clamped;
   }
 
   void _cancelEdit() {
@@ -471,6 +683,7 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
       child: Listener(
         onPointerSignal: _handlePointerSignal,
         child: AnimatedContainer(
+          key: PrecisionSlider.containerKey,
           duration: const Duration(milliseconds: 120),
           margin: const EdgeInsets.symmetric(vertical: 2),
           padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
@@ -489,96 +702,99 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                height: 24,
+                height: PrecisionSlider._kControlHeight,
                 child: Row(
                   children: [
                     Expanded(
                       child: Tooltip(
-                        message: widget.onReset != null
-                            ? '点击激活滚轮微调 · 双击恢复默认值'
-                            : '点击激活滚轮微调',
+                        message: _canReset ? '双击圆形滑块恢复默认值' : '',
                         waitDuration: const Duration(milliseconds: 600),
                         child: Listener(
                           behavior: HitTestBehavior.translucent,
                           onPointerDown: (_) => _activateSlider(),
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
-                            onDoubleTap: widget.onReset,
-                            child: Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    widget.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.bodySmall?.copyWith(
-                                      color: _isActive
-                                          ? colorScheme.primary
-                                          : colorScheme.onSurface,
-                                      fontWeight: _isActive
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
-                                    ),
-                                  ),
+                            onDoubleTap: _canReset ? _triggerReset : null,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                widget.label,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: _isActive
+                                      ? colorScheme.primary
+                                      : colorScheme.onSurface,
+                                  fontWeight: _isActive
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
                                 ),
-                                if (_isActive) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 5,
-                                      vertical: 1,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: colorScheme.primary.withValues(
-                                        alpha: 0.12,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      '滚轮微调',
-                                      style: textTheme.labelSmall?.copyWith(
-                                        fontSize: 10,
-                                        height: 1.15,
-                                        color: colorScheme.primary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 6),
-                    _buildValueControl(context, colorScheme, textTheme),
+                    _buildStepperValueGroup(context, colorScheme, textTheme),
                   ],
                 ),
               ),
-              Listener(
-                behavior: HitTestBehavior.translucent,
-                onPointerDown: (_) => _activateSlider(),
-                child: SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    overlayShape: const RoundSliderOverlayShape(
-                      overlayRadius: 14,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  return Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: (event) => _handleSliderPointerDown(
+                      context,
+                      event,
+                      constraints.maxWidth,
                     ),
-                    trackHeight: 3,
-                  ),
-                  child: SizedBox(
-                    height: 32,
-                    child: Slider(
-                      focusNode: _sliderFocusNode,
-                      value: widget.value.clamp(widget.min, widget.max),
-                      min: widget.min,
-                      max: widget.max,
-                      onChangeStart: widget.onChangeStart == null
-                          ? null
-                          : (_) => widget.onChangeStart!(),
-                      onChanged: widget.onChanged,
+                    onPointerMove: _handleSliderPointerMove,
+                    onPointerUp: _handleSliderPointerUpOrCancel,
+                    onPointerCancel: _handleSliderPointerUpOrCancel,
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: PrecisionSlider._kSliderOverlayRadius,
+                        ),
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius:
+                              PrecisionSlider._kSliderThumbRadius,
+                        ),
+                        trackShape: const RoundedRectSliderTrackShape(),
+                        trackHeight: 3,
+                      ),
+                      child: SizedBox(
+                        height: 32,
+                        child: Slider(
+                          focusNode: _sliderFocusNode,
+                          value: widget.value
+                              .clamp(widget.min, widget.max)
+                              .toDouble(),
+                          min: widget.min,
+                          max: widget.max,
+                          onChangeStart: widget.onChangeStart == null
+                              ? null
+                              : (_) {
+                                  if (_suppressSliderCallbacks) return;
+                                  widget.onChangeStart!();
+                                },
+                          onChanged: (v) {
+                            if (_suppressSliderCallbacks) return;
+                            widget.onChanged(v);
+                          },
+                          onChangeEnd: widget.onChangeEnd == null
+                              ? null
+                              : (v) {
+                                  if (_suppressSliderCallbacks) return;
+                                  widget.onChangeEnd!(v);
+                                },
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             ],
           ),
@@ -587,59 +803,56 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
     );
   }
 
+  Widget _buildStepperValueGroup(
+    BuildContext context,
+    ColorScheme colorScheme,
+    TextTheme textTheme,
+  ) {
+    final canDecrement = widget.value > widget.min + 1e-9;
+    final canIncrement = widget.value < widget.max - 1e-9;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _PrecisionStepperButton(
+          key: PrecisionSlider.decrementButtonKey,
+          icon: Icons.remove,
+          tooltip: '减少',
+          enabled: canDecrement,
+          onPressed: () => _stepBy(-1),
+        ),
+        const SizedBox(width: 3),
+        _buildValueControl(context, colorScheme, textTheme),
+        const SizedBox(width: 3),
+        _PrecisionStepperButton(
+          key: PrecisionSlider.incrementButtonKey,
+          icon: Icons.add,
+          tooltip: '增加',
+          enabled: canIncrement,
+          onPressed: () => _stepBy(1),
+        ),
+      ],
+    );
+  }
+
   Widget _buildValueControl(
     BuildContext context,
     ColorScheme colorScheme,
     TextTheme textTheme,
   ) {
-    if (_isEditing) {
-      return SizedBox(
-        width: 68,
-        height: 24,
-        child: TextField(
-          controller: _editController,
-          focusNode: _editFocusNode,
-          textAlign: TextAlign.right,
-          textInputAction: TextInputAction.done,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          style: textTheme.labelSmall?.copyWith(
-            color: colorScheme.onSurface,
-            fontSize: 12,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-          decoration: InputDecoration(
-            isDense: true,
-            filled: true,
-            fillColor: colorScheme.surface,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 6,
-              vertical: 4,
-            ),
-            suffixText: widget.unit == 'ratio' ? '%' : null,
-            suffixStyle: textTheme.labelSmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-              fontSize: 11,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(5),
-              borderSide: BorderSide(color: colorScheme.primary, width: 1.2),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(5),
-              borderSide: BorderSide(color: colorScheme.primary, width: 1.2),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(5),
-              borderSide: BorderSide(color: colorScheme.primary, width: 1.4),
-            ),
-          ),
-          onSubmitted: (_) => _commitEdit(),
-        ),
-      );
-    }
+    final valueTextStyle = textTheme.labelSmall?.copyWith(
+      fontSize: 12,
+      height: 1.15,
+      color: _isEditing
+          ? colorScheme.onSurface
+          : (_valueHovered || _isActive)
+          ? colorScheme.primary
+          : colorScheme.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
 
     return Tooltip(
-      message: '点击直接编辑数值',
+      message: _isEditing ? '' : '点击直接编辑数值',
       waitDuration: const Duration(milliseconds: 500),
       child: MouseRegion(
         cursor: SystemMouseCursors.text,
@@ -647,29 +860,175 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
         onExit: (_) => setState(() => _valueHovered = false),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _startEditing,
+          onTap: _isEditing ? null : _startEditing,
           child: AnimatedContainer(
+            key: PrecisionSlider.valueBoxKey,
             duration: const Duration(milliseconds: 100),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            width: PrecisionSlider._kValueBoxWidth,
+            height: PrecisionSlider._kControlHeight,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            alignment: Alignment.centerRight,
             decoration: BoxDecoration(
-              color: _valueHovered
+              color: _isEditing
+                  ? colorScheme.surface
+                  : _valueHovered
                   ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.85)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(5),
+                  : colorScheme.surface.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(
+                PrecisionSlider._kControlRadius,
+              ),
               border: Border.all(
-                color: _valueHovered
-                    ? colorScheme.outlineVariant
-                    : Colors.transparent,
-              ),
-            ),
-            child: Text(
-              widget.valueLabel,
-              style: textTheme.labelSmall?.copyWith(
-                color: _valueHovered || _isActive
+                color: _isEditing
                     ? colorScheme.primary
-                    : colorScheme.onSurfaceVariant,
-                fontFeatures: const [FontFeature.tabularFigures()],
+                    : _valueHovered
+                    ? colorScheme.primary.withValues(alpha: 0.55)
+                    : colorScheme.outlineVariant.withValues(alpha: 0.8),
+                width: 1.0,
               ),
+              boxShadow: _isEditing
+                  ? [
+                      BoxShadow(
+                        color: colorScheme.primary.withValues(alpha: 0.22),
+                        blurRadius: 0,
+                        spreadRadius: 1.0,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: _isEditing
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _editController,
+                          focusNode: _editFocusNode,
+                          textAlign: TextAlign.right,
+                          textInputAction: TextInputAction.done,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          maxLines: 1,
+                          style: valueTextStyle,
+                          cursorHeight: 13,
+                          cursorWidth: 1.2,
+                          decoration: const InputDecoration.collapsed(
+                            hintText: null,
+                          ),
+                          onSubmitted: (_) => _commitEdit(),
+                        ),
+                      ),
+                      if (widget.unit == 'ratio')
+                        Text(
+                          '%',
+                          style: valueTextStyle?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  )
+                : Text(
+                    widget.valueLabel,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.clip,
+                    textAlign: TextAlign.right,
+                    style: valueTextStyle,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PrecisionStepperButton extends StatefulWidget {
+  const _PrecisionStepperButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.enabled,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final bool enabled;
+  final VoidCallback onPressed;
+
+  @override
+  State<_PrecisionStepperButton> createState() =>
+      _PrecisionStepperButtonState();
+}
+
+class _PrecisionStepperButtonState extends State<_PrecisionStepperButton> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final enabled = widget.enabled;
+
+    final Color bgColor;
+    final Color borderColor;
+    final Color iconColor;
+    if (!enabled) {
+      bgColor = colorScheme.surfaceContainerLow.withValues(alpha: 0.45);
+      borderColor = colorScheme.outlineVariant.withValues(alpha: 0.45);
+      iconColor = colorScheme.onSurface.withValues(alpha: 0.28);
+    } else if (_pressed) {
+      bgColor = colorScheme.primaryContainer.withValues(alpha: 0.55);
+      borderColor = colorScheme.primary.withValues(alpha: 0.7);
+      iconColor = colorScheme.primary;
+    } else if (_hovered) {
+      bgColor = colorScheme.surfaceContainerHighest.withValues(alpha: 0.9);
+      borderColor = colorScheme.primary.withValues(alpha: 0.55);
+      iconColor = colorScheme.primary;
+    } else {
+      bgColor = colorScheme.surface.withValues(alpha: 0.72);
+      borderColor = colorScheme.outlineVariant.withValues(alpha: 0.8);
+      iconColor = colorScheme.onSurfaceVariant;
+    }
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.tooltip,
+      child: Tooltip(
+        message: enabled ? widget.tooltip : '',
+        waitDuration: const Duration(milliseconds: 500),
+        child: MouseRegion(
+          cursor: enabled
+              ? SystemMouseCursors.click
+              : SystemMouseCursors.basic,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() {
+            _hovered = false;
+            _pressed = false;
+          }),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+            onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+            onTapCancel: enabled
+                ? () => setState(() => _pressed = false)
+                : null,
+            onTap: enabled ? widget.onPressed : null,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 90),
+              width: PrecisionSlider._kStepperButtonWidth,
+              height: PrecisionSlider._kControlHeight,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: BorderRadius.circular(
+                  PrecisionSlider._kControlRadius,
+                ),
+                border: Border.all(color: borderColor, width: 1.0),
+              ),
+              child: Icon(widget.icon, size: 13, color: iconColor),
             ),
           ),
         ),

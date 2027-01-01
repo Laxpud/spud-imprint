@@ -631,7 +631,13 @@ fn render_logo_element(
     };
 
     let mut out = vec![0u8; (target_w * target_h * 4) as usize];
-    for (src, dst) in pixmap.data().chunks_exact(4).zip(out.chunks_exact_mut(4)) {
+    for (src, dst) in pixmap
+        .data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(out.as_chunks_mut::<4>().0.iter_mut())
+    {
         let a = src[3];
         if a == 0 {
             continue;
@@ -728,8 +734,7 @@ fn resolve_font_family(
     let name = font_system
         .db()
         .faces()
-        .skip(before_count)
-        .next()
+        .nth(before_count)
         .or_else(|| font_system.db().faces().last())
         .and_then(|face| face.families.first())
         .map(|(name, _)| name.clone());
@@ -960,7 +965,7 @@ fn parse_exif_datetime(date: Option<&str>, datetime: Option<&str>) -> Option<Par
     let mut second = 0u32;
 
     if let Some(dt_raw) = datetime {
-        let mut parts = dt_raw.trim().split_whitespace();
+        let mut parts = dt_raw.split_whitespace();
         if let Some(d_part) = parts.next() {
             if let Some((y, m, d)) = parse_date_triple(d_part) {
                 year = Some(y);

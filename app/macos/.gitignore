@@ -1,0 +1,10 @@
+# Flutter-related
+**/Flutter/ephemeral/
+**/Pods/
+
+# Xcode-related
+**/dgph
+**/xcuserdata/
+
+# Keep macOS app icon assets tracked despite root *.png ignore
+!Runner/Assets.xcassets/AppIcon.appiconset/*.png

@@ -167,16 +167,11 @@ impl Color {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub enum Aspect {
+    #[default]
     Photo,
     Ratio { width: f64, height: f64 },
-}
-
-impl Default for Aspect {
-    fn default() -> Self {
-        Self::Photo
-    }
 }
 
 impl Aspect {
@@ -434,19 +429,14 @@ impl MetadataConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExportFormat {
+    #[default]
     Jpeg,
     Png,
     Webp,
     Tiff,
-}
-
-impl Default for ExportFormat {
-    fn default() -> Self {
-        Self::Jpeg
-    }
 }
 
 impl ExportFormat {
@@ -564,17 +554,12 @@ impl Default for PaddingConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PhotoFit {
+    #[default]
     Contain,
     Cover,
-}
-
-impl Default for PhotoFit {
-    fn default() -> Self {
-        Self::Contain
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -604,17 +589,12 @@ pub struct BlurredPhotoBackground {
     pub fallback_color: Color,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BlurFitMode {
+    #[default]
     Cover,
     Contain,
-}
-
-impl Default for BlurFitMode {
-    fn default() -> Self {
-        Self::Cover
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -707,6 +687,7 @@ impl Default for Offset2D {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)]
 pub enum ElementConfig {
     Text(TextElement),
     Logo(LogoElement),
@@ -723,31 +704,21 @@ impl ElementConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MissingFieldPolicy {
+    #[default]
     Omit,
     Placeholder,
 }
 
-impl Default for MissingFieldPolicy {
-    fn default() -> Self {
-        Self::Omit
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TextAlign {
+    #[default]
     Left,
     Center,
     Right,
-}
-
-impl Default for TextAlign {
-    fn default() -> Self {
-        Self::Left
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -762,18 +733,13 @@ pub struct TextShadowConfig {
     pub color: Color,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TextContrastMode {
+    #[default]
     Off,
     Block,
     PerChar,
-}
-
-impl Default for TextContrastMode {
-    fn default() -> Self {
-        Self::Off
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -874,17 +840,12 @@ impl TextElement {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LogoFallback {
+    #[default]
     Omit,
     Error,
-}
-
-impl Default for LogoFallback {
-    fn default() -> Self {
-        Self::Omit
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

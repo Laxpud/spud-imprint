@@ -183,7 +183,7 @@ fn renders_auto_exif_svg_logo_with_tint_and_handles_fallback() {
         &layout,
         &meta,
         &BTreeMap::new(),
-        &[dir.clone()],
+        std::slice::from_ref(&dir),
     )
     .expect("render elements");
     assert!(warnings.is_empty());
@@ -206,7 +206,7 @@ fn renders_auto_exif_svg_logo_with_tint_and_handles_fallback() {
         &layout,
         &unknown_meta,
         &BTreeMap::new(),
-        &[dir.clone()],
+        std::slice::from_ref(&dir),
     )
     .expect("omit missing logo");
     assert!(omit_warnings
@@ -223,7 +223,7 @@ fn renders_auto_exif_svg_logo_with_tint_and_handles_fallback() {
         &layout,
         &unknown_meta,
         &BTreeMap::new(),
-        &[dir.clone()],
+        std::slice::from_ref(&dir),
     )
     .is_err());
 

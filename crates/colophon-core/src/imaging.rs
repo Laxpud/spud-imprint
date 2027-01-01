@@ -372,7 +372,13 @@ pub(crate) fn draw_rounded_rect_rgba(
 
     // tiny-skia stores premultiplied RGBA; convert back to straight RGBA for compositing.
     let mut out = vec![0u8; (surface_w * surface_h * 4) as usize];
-    for (src, dst) in pixmap.data().chunks_exact(4).zip(out.chunks_exact_mut(4)) {
+    for (src, dst) in pixmap
+        .data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(out.as_chunks_mut::<4>().0.iter_mut())
+    {
         let a = src[3];
         if a == 0 {
             continue;

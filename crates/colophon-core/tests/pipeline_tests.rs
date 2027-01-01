@@ -339,7 +339,7 @@ fn run_batch_cancellable_emits_progress_and_respects_cancel() {
     let events = Mutex::new(Vec::new());
     let cancel = AtomicBool::new(false);
     let results = run_batch_cancellable(
-        &[fixture.clone()],
+        std::slice::from_ref(&fixture),
         &dir,
         &style,
         &profiles,

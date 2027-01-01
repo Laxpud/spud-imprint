@@ -1,7 +1,10 @@
+use std::path::Path;
+
 use colophon_core::{
-    builtin_profile, builtin_style, parse_json_document, parse_toml_document, solve_layout,
-    to_json_string, to_toml_string, validate_document, validate_pair, ConfigDocument, Length,
-    TargetConfig, WarningCode,
+    builtin_profile, builtin_style, load_document_from_path, parse_json_document,
+    parse_toml_document, solve_layout, to_json_string, to_toml_string, validate_document,
+    validate_pair, Anchor, Color, ConfigDocument, ElementConfig, LayoutZone, Length, Offset2D,
+    TargetConfig, TextAlign, TextContrastMode, TextStrokeConfig, WarningCode,
 };
 
 const SPEC_PRINT_PROFILE_TOML: &str = r#"
@@ -281,4 +284,59 @@ quality = 0
     let doc = parse_toml_document(bad).expect("parse bad profile");
     let err = validate_document(&doc).expect_err("must fail validation");
     assert!(err.issues.len() >= 4, "expected >=4 issues, got: {err}");
+}
+
+#[test]
+fn postcard_date_overlay_builtin_matches_toml_and_defaults() {
+    let builtin = builtin_style("postcard-date-overlay").expect("builtin postcard style");
+    let toml_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../presets/postcard-date-overlay.toml");
+    let doc = load_document_from_path(&toml_path).expect("load postcard-date-overlay.toml");
+    validate_document(&doc).expect("validate postcard-date-overlay.toml");
+
+    let ConfigDocument::Style(style_doc) = doc else {
+        panic!("expected style document");
+    };
+    assert_eq!(builtin, style_doc.body());
+
+    // Preserve 6.5% bleed-compensated white border.
+    assert_eq!(builtin.frame.padding.top, Length::ratio(0.065));
+    assert_eq!(builtin.frame.padding.right, Length::ratio(0.065));
+    assert_eq!(builtin.frame.padding.bottom, Length::ratio(0.065));
+    assert_eq!(builtin.frame.padding.left, Length::ratio(0.065));
+
+    // Exactly one date overlay element matching gallery defaults.
+    assert_eq!(builtin.elements.len(), 1);
+    let ElementConfig::Text(el) = &builtin.elements[0] else {
+        panic!("expected text element");
+    };
+    assert_eq!(el.id.as_deref(), Some("date_overlay"));
+    assert_eq!(el.template, "{date:%b %d, %Y}");
+    assert_eq!(el.font_family, "assets/fonts/NotoSerifSC-VF.ttf");
+    assert_eq!(el.font_weight, 500);
+    assert_eq!(el.align, TextAlign::Center);
+    assert_eq!(el.font_size, Length::ratio(0.04));
+    assert_eq!(el.letter_spacing, Length::ratio(0.003));
+    assert_eq!(el.color, Color::new("#FAF8F5E6"));
+    assert_eq!(el.shadow, None);
+    assert_eq!(el.backdrop, None);
+    assert_eq!(
+        el.stroke,
+        Some(TextStrokeConfig {
+            width: Length::ratio(0.0009),
+            blur_radius: Length::ratio(0.0024),
+            color: Color::new("#000000A6"),
+        })
+    );
+    assert!(!el.auto_contrast);
+    assert_eq!(el.contrast_mode, TextContrastMode::Off);
+    assert_eq!(el.zone, LayoutZone::Photo);
+    assert_eq!(el.anchor, Anchor::BottomCenter);
+    assert_eq!(
+        el.offset,
+        Offset2D {
+            x: Length::ratio(0.0),
+            y: Length::ratio(-0.050),
+        }
+    );
 }

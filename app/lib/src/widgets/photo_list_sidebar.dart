@@ -112,7 +112,10 @@ class PhotoListSidebar extends StatelessWidget {
                   ),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   itemCount: photos.length,
                   itemBuilder: (context, index) {
                     final path = photos[index];
@@ -121,31 +124,48 @@ class PhotoListSidebar extends StatelessWidget {
                     final parent = File(path).parent.path
                         .split(RegExp(r'[\\/]'))
                         .last;
-                    return ListTile(
-                      dense: true,
-                      selected: selected,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: ListTile(
+                        dense: true,
+                        selected: selected,
+                        selectedTileColor: colorScheme.primaryContainer
+                            .withValues(alpha: 0.42),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        horizontalTitleGap: 10,
+                        minLeadingWidth: _PhotoThumbnail.size,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        leading: _PhotoThumbnail(
+                          path: path,
+                          selected: selected,
+                        ),
+                        title: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
+                        ),
+                        subtitle: Text(
+                          parent,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: selected
+                                ? colorScheme.primary.withValues(alpha: 0.85)
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        onTap: () => onSelectPhoto(path),
                       ),
-                      leading: Icon(
-                        Icons.image_outlined,
-                        size: 18,
-                        color: selected
-                            ? colorScheme.primary
-                            : colorScheme.onSurfaceVariant,
-                      ),
-                      title: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        parent,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.labelSmall,
-                      ),
-                      onTap: () => onSelectPhoto(path),
                     );
                   },
                 ),
@@ -160,6 +180,114 @@ class PhotoListSidebar extends StatelessWidget {
     return Card(
       margin: EdgeInsets.zero,
       child: content,
+    );
+  }
+}
+
+/// Memory-bounded rounded thumbnail for a photo entry in [PhotoListSidebar].
+class _PhotoThumbnail extends StatelessWidget {
+  const _PhotoThumbnail({
+    required this.path,
+    required this.selected,
+  });
+
+  static const double size = 40;
+  static const double _borderRadius = 6;
+  static const int _minCacheWidthPx = 64;
+  static const int _maxCacheWidthPx = 128;
+
+  final String path;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final rawDpr = MediaQuery.devicePixelRatioOf(context);
+    final dpr = rawDpr.isFinite && rawDpr > 0 ? rawDpr : 1.0;
+    final cacheWidth = (size * dpr).round().clamp(
+      _minCacheWidthPx,
+      _maxCacheWidthPx,
+    );
+    final radius = BorderRadius.circular(_borderRadius);
+
+    final placeholder = ColoredBox(
+      color: colorScheme.surfaceContainerHighest,
+      child: Center(
+        child: Icon(
+          Icons.image_outlined,
+          size: 16,
+          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
+        ),
+      ),
+    );
+
+    final fallback = ColoredBox(
+      color: selected
+          ? colorScheme.primaryContainer.withValues(alpha: 0.55)
+          : colorScheme.surfaceContainerHighest,
+      child: Center(
+        child: Icon(
+          Icons.image_outlined,
+          size: 18,
+          color: selected ? colorScheme.primary : colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest,
+        borderRadius: radius,
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(
+          color: selected
+              ? colorScheme.primary
+              : colorScheme.outlineVariant.withValues(alpha: 0.7),
+          width: selected ? 1.5 : 0.75,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: path.trim().isEmpty
+            ? fallback
+            : Image.file(
+                File(path),
+                width: size,
+                height: size,
+                cacheWidth: cacheWidth,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.medium,
+                frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                  if (wasSynchronouslyLoaded) {
+                    return child;
+                  }
+                  final loaded = frame != null;
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AnimatedOpacity(
+                        opacity: loaded ? 0.0 : 1.0,
+                        duration: const Duration(milliseconds: 160),
+                        curve: Curves.easeOut,
+                        child: placeholder,
+                      ),
+                      AnimatedOpacity(
+                        opacity: loaded ? 1.0 : 0.0,
+                        duration: const Duration(milliseconds: 160),
+                        curve: Curves.easeOut,
+                        child: child,
+                      ),
+                    ],
+                  );
+                },
+                errorBuilder: (context, error, stackTrace) => fallback,
+              ),
+      ),
     );
   }
 }

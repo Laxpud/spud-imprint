@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../bridge/colophon_bridge.dart';
 import '../models/style_editor_model.dart';
 import '../services/media_storage_service.dart';
+import 'inspector_controls.dart';
 
 const _zoneLabels = <String, String>{
   'photo': '照片',
@@ -549,17 +550,14 @@ class _InspectorPanelState extends State<InspectorPanel> {
           ],
         ),
         const SizedBox(height: 6),
-        SegmentedButton<String>(
+        InspectorSegmentedControl<String>(
           segments: const [
-            ButtonSegment(value: 'solid', label: Text('纯色背景')),
-            ButtonSegment(value: 'blurred_photo', label: Text('模糊背景')),
+            InspectorSegment(value: 'solid', label: '纯色背景'),
+            InspectorSegment(value: 'blurred_photo', label: '模糊背景'),
           ],
-          selected: {st.backgroundKind},
-          onSelectionChanged: (sel) {
-            if (sel.isNotEmpty) {
-              widget.onStyleChanged(st.withBackgroundKind(sel.first));
-            }
-          },
+          value: st.backgroundKind,
+          onChanged: (nextKind) =>
+              widget.onStyleChanged(st.withBackgroundKind(nextKind)),
         ),
         const SizedBox(height: 10),
         if (st.backgroundKind == 'solid') ...[
@@ -592,7 +590,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             },
           ),
         ] else
-          _LabeledSlider(
+          PrecisionSlider(
             label: '模糊半径',
             value: st.blurBackgroundRadius.clamp(0.005, 0.15),
             min: 0.005,
@@ -600,6 +598,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             valueLabel: _formatLengthValue(st.blurBackgroundRadius, 'ratio'),
             onChangeStart: widget.onStyleEditStart,
             onChanged: (v) => widget.onStyleChangedCoalesced(st.withBlurRadius(v)),
+            onCommitted: (v) => widget.onStyleChanged(st.withBlurRadius(v)),
             onReset: () => widget.onStyleChanged(
               st.withBlurRadius(baseline.blurBackgroundRadius),
             ),
@@ -613,11 +612,12 @@ class _InspectorPanelState extends State<InspectorPanel> {
           onChanged: (v) => setState(() => _linkTopSides = v),
         ),
         if (_linkTopSides)
-          _LabeledSlider(
+          PrecisionSlider(
             label: '三边边距（上/左/右）',
             value: st.paddingValue('top').clamp(0.0, 0.35),
             min: 0.0,
             max: 0.35,
+            unit: st.paddingUnit('top'),
             valueLabel: _formatLengthValue(
               st.paddingValue('top'),
               st.paddingUnit('top'),
@@ -625,6 +625,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
             onChangeStart: widget.onStyleEditStart,
             onChanged: (v) =>
                 widget.onStyleChangedCoalesced(st.withSymmetricPadding(v)),
+            onCommitted: (v) =>
+                widget.onStyleChanged(st.withSymmetricPadding(v)),
             onReset: () => widget.onStyleChanged(
               st.withSymmetricPadding(baseline.paddingValue('top')),
             ),
@@ -635,11 +637,12 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ('right', '右边距'),
             ('left', '左边距'),
           ])
-            _LabeledSlider(
+            PrecisionSlider(
               label: side.$2,
               value: st.paddingValue(side.$1).clamp(0.0, 0.35),
               min: 0.0,
               max: 0.35,
+              unit: st.paddingUnit(side.$1),
               valueLabel: _formatLengthValue(
                 st.paddingValue(side.$1),
                 st.paddingUnit(side.$1),
@@ -647,6 +650,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
               onChangeStart: widget.onStyleEditStart,
               onChanged: (v) =>
                   widget.onStyleChangedCoalesced(st.withPadding(side.$1, v)),
+              onCommitted: (v) =>
+                  widget.onStyleChanged(st.withPadding(side.$1, v)),
               onReset: () => widget.onStyleChanged(
                 st.withPadding(
                   side.$1,
@@ -655,11 +660,12 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ),
               ),
             ),
-        _LabeledSlider(
+        PrecisionSlider(
           label: '下底栏',
           value: st.paddingValue('bottom').clamp(0.0, 0.35),
           min: 0.0,
           max: 0.35,
+          unit: st.paddingUnit('bottom'),
           valueLabel: _formatLengthValue(
             st.paddingValue('bottom'),
             st.paddingUnit('bottom'),
@@ -667,6 +673,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
           onChangeStart: widget.onStyleEditStart,
           onChanged: (v) =>
               widget.onStyleChangedCoalesced(st.withPadding('bottom', v)),
+          onCommitted: (v) =>
+              widget.onStyleChanged(st.withPadding('bottom', v)),
           onReset: () => widget.onStyleChanged(
             st.withPadding(
               'bottom',
@@ -675,7 +683,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ),
           ),
         ),
-        _LabeledSlider(
+        PrecisionSlider(
           label: '照片圆角',
           value: st.cornerRadiusValue.clamp(0.0, 0.1),
           min: 0.0,
@@ -684,6 +692,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
           onChangeStart: widget.onStyleEditStart,
           onChanged: (v) =>
               widget.onStyleChangedCoalesced(st.withCornerRadius(v)),
+          onCommitted: (v) => widget.onStyleChanged(st.withCornerRadius(v)),
           onReset: () =>
               widget.onStyleChanged(st.withCornerRadius(baseline.cornerRadiusValue)),
         ),
@@ -1009,7 +1018,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     ),
                   ],
                   const SizedBox(height: 8),
-                  _LabeledSlider(
+                  PrecisionSlider(
                     label: 'Logo 高度',
                     value: st.elementLogoHeightValue(index).clamp(0.01, 0.12),
                     min: 0.01,
@@ -1020,6 +1029,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     ),
                     onChangeStart: widget.onStyleEditStart,
                     onChanged: (v) => widget.onStyleChangedCoalesced(
+                      st.updateLogoElement(index, heightValue: v),
+                    ),
+                    onCommitted: (v) => widget.onStyleChanged(
                       st.updateLogoElement(index, heightValue: v),
                     ),
                     onReset: () => widget.onStyleChanged(
@@ -1328,7 +1340,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ],
               ),
               const SizedBox(height: 12),
-              _LabeledSlider(
+              PrecisionSlider(
                 label: '字号',
                 value: st.elementFontSizeValue(index).clamp(0.008, 0.08),
                 min: 0.008,
@@ -1341,6 +1353,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 onChanged: (v) => widget.onStyleChangedCoalesced(
                   st.updateTextElement(index, fontSizeValue: v),
                 ),
+                onCommitted: (v) => widget.onStyleChanged(
+                  st.updateTextElement(index, fontSizeValue: v),
+                ),
                 onReset: () => widget.onStyleChanged(
                   st.updateTextElement(
                     index,
@@ -1348,7 +1363,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   ),
                 ),
               ),
-              _LabeledSlider(
+              PrecisionSlider(
                 label: '字距',
                 value: st.elementLetterSpacingValue(index).clamp(0.0, 0.015),
                 min: 0.0,
@@ -1359,6 +1374,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ),
                 onChangeStart: widget.onStyleEditStart,
                 onChanged: (v) => widget.onStyleChangedCoalesced(
+                  st.updateTextElement(index, letterSpacingValue: v),
+                ),
+                onCommitted: (v) => widget.onStyleChanged(
                   st.updateTextElement(index, letterSpacingValue: v),
                 ),
                 onReset: () => widget.onStyleChanged(
@@ -1419,8 +1437,15 @@ class _InspectorPanelState extends State<InspectorPanel> {
               const SizedBox(height: 14),
               _FieldGroup(
                 label: '可读性保护',
-                child: _OptionBar(
-                  options: _readabilityOptions,
+                child: InspectorSegmentedControl<String>(
+                  segments: [
+                    for (final opt in _readabilityOptions)
+                      InspectorSegment(
+                        value: opt.$1,
+                        label: opt.$2,
+                        flex: opt.$2.length <= 1 ? 3 : 5,
+                      ),
+                  ],
                   value: readabilityStyle,
                   onChanged: (next) => widget.onStyleChanged(
                     st.updateTextElement(index, readabilityStyle: next),
@@ -1430,31 +1455,15 @@ class _InspectorPanelState extends State<InspectorPanel> {
               const SizedBox(height: 12),
               _FieldGroup(
                 label: '亮暗自动反色',
-                child: SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    style: ButtonStyle(
-                      visualDensity: VisualDensity.compact,
-                      shape: WidgetStateProperty.all(
-                        RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
-                    segments: const [
-                      ButtonSegment(value: 'off', label: Text('关闭')),
-                      ButtonSegment(value: 'block', label: Text('整段')),
-                      ButtonSegment(value: 'per_char', label: Text('逐字')),
-                    ],
-                    selected: {contrastMode},
-                    onSelectionChanged: (sel) {
-                      if (sel.isNotEmpty) {
-                        widget.onStyleChanged(
-                          st.updateTextElement(index, contrastMode: sel.first),
-                        );
-                      }
-                    },
+                child: InspectorSegmentedControl<String>(
+                  segments: const [
+                    InspectorSegment(value: 'off', label: '关闭'),
+                    InspectorSegment(value: 'block', label: '整段'),
+                    InspectorSegment(value: 'per_char', label: '逐字'),
+                  ],
+                  value: contrastMode,
+                  onChanged: (next) => widget.onStyleChanged(
+                    st.updateTextElement(index, contrastMode: next),
                   ),
                 ),
               ),
@@ -2097,15 +2106,10 @@ class _PositionCard extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         for (final sc in _contextualShortcuts)
-                          ChoiceChip(
-                            visualDensity: VisualDensity.compact,
-                            label: Text(
-                              sc.$2,
-                              style: const TextStyle(fontSize: 12),
-                            ),
+                          InspectorChoiceButton(
+                            label: sc.$2,
                             selected: anchor == sc.$1,
-                            onSelected: (_) =>
-                                onSelectZoneAndAnchor(zone, sc.$1),
+                            onTap: () => onSelectZoneAndAnchor(zone, sc.$1),
                           ),
                       ],
                     ),
@@ -2146,70 +2150,26 @@ class _BasisToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    const options = <(String, String, IconData)>[
-      ('photo', '照片', Icons.crop_original),
-      ('canvas', '画布', Icons.fullscreen),
-      ('bar', '边栏', Icons.border_bottom),
-    ];
-
-    return Container(
-      height: 36,
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Row(
-        children: [
-          for (var i = 0; i < options.length; i++) ...[
-            if (i > 0)
-              VerticalDivider(
-                width: 1,
-                thickness: 1,
-                color: colorScheme.outlineVariant,
-              ),
-            Expanded(
-              child: InkWell(
-                onTap: () => onChanged(options[i].$1),
-                child: Container(
-                  height: 36,
-                  color: value == options[i].$1
-                      ? colorScheme.secondaryContainer
-                      : Colors.transparent,
-                  alignment: Alignment.center,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        options[i].$3,
-                        size: 14,
-                        color: value == options[i].$1
-                            ? colorScheme.onSecondaryContainer
-                            : colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        options[i].$2,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: value == options[i].$1
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                          color: value == options[i].$1
-                              ? colorScheme.onSecondaryContainer
-                              : colorScheme.onSurface,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
+    return InspectorSegmentedControl<String>(
+      segments: const [
+        InspectorSegment(
+          value: 'photo',
+          label: '照片',
+          icon: Icons.crop_original,
+        ),
+        InspectorSegment(
+          value: 'canvas',
+          label: '画布',
+          icon: Icons.fullscreen,
+        ),
+        InspectorSegment(
+          value: 'bar',
+          label: '边栏',
+          icon: Icons.border_bottom,
+        ),
+      ],
+      value: value,
+      onChanged: onChanged,
     );
   }
 }
@@ -2222,51 +2182,14 @@ class _BarZoneSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
+    return InspectorSegmentedControl<String>(
       height: 32,
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Row(
-        children: [
-          for (var i = 0; i < _barZones.length; i++) ...[
-            if (i > 0)
-              VerticalDivider(
-                width: 1,
-                thickness: 1,
-                color: colorScheme.outlineVariant,
-              ),
-            Expanded(
-              child: InkWell(
-                onTap: () => onChanged(_barZones[i].$1),
-                child: Container(
-                  height: 32,
-                  color: value == _barZones[i].$1
-                      ? colorScheme.primaryContainer
-                      : Colors.transparent,
-                  alignment: Alignment.center,
-                  child: Text(
-                    _barZones[i].$2,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: value == _barZones[i].$1
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                      color: value == _barZones[i].$1
-                          ? colorScheme.onPrimaryContainer
-                          : colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
+      segments: [
+        for (final zone in _barZones)
+          InspectorSegment(value: zone.$1, label: zone.$2),
+      ],
+      value: value,
+      onChanged: onChanged,
     );
   }
 }
@@ -2346,72 +2269,6 @@ class _AnchorGridPicker extends StatelessWidget {
   }
 }
 
-class _OptionBar extends StatelessWidget {
-  const _OptionBar({
-    required this.options,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final List<(String, String)> options;
-  final String value;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      height: 36,
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Row(
-        children: [
-          for (var i = 0; i < options.length; i++) ...[
-            if (i > 0)
-              VerticalDivider(
-                width: 1,
-                thickness: 1,
-                color: colorScheme.outlineVariant,
-              ),
-            Expanded(
-              flex: options[i].$2.length <= 1 ? 3 : 5,
-              child: InkWell(
-                onTap: () => onChanged(options[i].$1),
-                child: Container(
-                  height: 36,
-                  color: value == options[i].$1
-                      ? colorScheme.secondaryContainer
-                      : Colors.transparent,
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    options[i].$2,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: value == options[i].$1
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                      color: value == options[i].$1
-                          ? colorScheme.onSecondaryContainer
-                          : colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 class _AlignmentToggle extends StatelessWidget {
   const _AlignmentToggle({required this.value, required this.onChanged});
 
@@ -2420,55 +2277,29 @@ class _AlignmentToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    const options = <(String, String, IconData)>[
-      ('left', '左对齐', Icons.format_align_left),
-      ('center', '居中', Icons.format_align_center),
-      ('right', '右对齐', Icons.format_align_right),
-    ];
-
-    return Container(
-      height: 40,
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < options.length; i++) ...[
-            if (i > 0)
-              VerticalDivider(
-                width: 1,
-                thickness: 1,
-                color: colorScheme.outlineVariant,
-              ),
-            Tooltip(
-              message: options[i].$2,
-              child: InkWell(
-                onTap: () => onChanged(options[i].$1),
-                child: Container(
-                  width: 38,
-                  height: 40,
-                  color: value == options[i].$1
-                      ? colorScheme.secondaryContainer
-                      : Colors.transparent,
-                  alignment: Alignment.center,
-                  child: Icon(
-                    options[i].$3,
-                    size: 16,
-                    color: value == options[i].$1
-                        ? colorScheme.onSecondaryContainer
-                        : colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
+    return InspectorSegmentedControl<String>(
+      height: 36,
+      expand: false,
+      segmentWidth: 36,
+      segments: const [
+        InspectorSegment(
+          value: 'left',
+          tooltip: '左对齐',
+          icon: Icons.format_align_left,
+        ),
+        InspectorSegment(
+          value: 'center',
+          tooltip: '居中',
+          icon: Icons.format_align_center,
+        ),
+        InspectorSegment(
+          value: 'right',
+          tooltip: '右对齐',
+          icon: Icons.format_align_right,
+        ),
+      ],
+      value: value,
+      onChanged: onChanged,
     );
   }
 }
@@ -2491,62 +2322,6 @@ class _EditorSectionCard extends StatelessWidget {
         ),
       ),
       child: child,
-    );
-  }
-}
-
-class _LabeledSlider extends StatelessWidget {
-  const _LabeledSlider({
-    required this.label,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.valueLabel,
-    required this.onChanged,
-    this.onChangeStart,
-    this.onReset,
-  });
-
-  final String label;
-  final double value;
-  final double min;
-  final double max;
-  final String valueLabel;
-  final VoidCallback? onChangeStart;
-  final ValueChanged<double> onChanged;
-  final VoidCallback? onReset;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Tooltip(
-      message: onReset != null ? '双击恢复默认值' : '',
-      waitDuration: const Duration(milliseconds: 500),
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onDoubleTap: onReset,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Text(label, style: textTheme.bodySmall),
-                const Spacer(),
-                Text(valueLabel, style: textTheme.labelSmall),
-              ],
-            ),
-            Slider(
-              value: value.clamp(min, max),
-              min: min,
-              max: max,
-              onChangeStart: onChangeStart == null
-                  ? null
-                  : (_) => onChangeStart!(),
-              onChanged: onChanged,
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

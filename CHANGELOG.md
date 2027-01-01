@@ -31,6 +31,9 @@ Public user-facing release notes in reverse chronological order.
 
 ### Changed
 
+- Update the built-in and TOML defaults for `postcard-date-overlay` to gallery date format (`{date:%b %d, %Y}`), medium weight (`500`), `4.0%` font size, and `0.3%` letter spacing while preserving the bleed-compensated `6.5%` white border and soft-shadow readability protection.
+- Enhance the Flutter workbench inspector controls: all parameter sliders support click-to-activate mouse wheel fine-tuning (without scrolling the outer panel) and click-to-edit top-right numeric values; unify the styling and `12px` typography of readability, auto-contrast, anchor-zone, alignment, and quick-position controls; soften input hint text contrast to distinguish placeholders from entered text.
+- Upgrade the left photo queue sidebar to display memory-bounded (≤128 px) real photo thumbnails with smooth fade-in and graceful fallback on missing or unreadable files.
 - Align active workspace development version to `0.2.0-dev` (`Cargo.toml`) and `0.2.0-dev+1` (`app/pubspec.yaml`), keeping `pyproject.toml` frozen at `0.1.0` for the legacy Python prototype.
 - Reorganize repository documentation under `docs/` (`docs/tech/`, `docs/specs/`, `docs/discussions/`, `docs/archive/`) and maintain bilingual root `README.md` and `README.zh-CN.md`.
 

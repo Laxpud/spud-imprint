@@ -21,6 +21,34 @@ Future<void> main() async {
   runApp(const ColophonApp());
 }
 
+/// Applies softened hint/placeholder and resting label styles onto [base] so
+/// empty input hints remain clearly lighter than actual user-entered text in
+/// both light and dark color schemes.
+ThemeData applyColophonInputTheme(ThemeData base) {
+  final colorScheme = base.colorScheme;
+  return base.copyWith(
+    inputDecorationTheme: base.inputDecorationTheme.copyWith(
+      hintStyle: TextStyle(
+        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.45),
+      ),
+      labelStyle: TextStyle(
+        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.68),
+      ),
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith((states) {
+        if (states.contains(WidgetState.error)) {
+          return TextStyle(color: colorScheme.error);
+        }
+        if (states.contains(WidgetState.focused)) {
+          return TextStyle(color: colorScheme.primary);
+        }
+        return TextStyle(
+          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.82),
+        );
+      }),
+    ),
+  );
+}
+
 class ColophonApp extends StatelessWidget {
   const ColophonApp({
     super.key,
@@ -40,11 +68,25 @@ class ColophonApp extends StatelessWidget {
     final platform = targetPlatform ?? defaultTargetPlatform;
     final resolvedStorage =
         mediaStorage ?? FilePickerMediaStorageAdapter(filePicker);
+    final lightTheme = applyColophonInputTheme(
+      buildColophonTheme(platform: platform),
+    );
+    final darkTheme = applyColophonInputTheme(
+      buildColophonTheme(platform: platform).copyWith(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF2B5B84),
+          brightness: Brightness.dark,
+        ),
+        brightness: Brightness.dark,
+      ),
+    );
 
     return MaterialApp(
       title: 'Laxpud Colophon',
       debugShowCheckedModeBanner: false,
-      theme: buildColophonTheme(platform: platform),
+      theme: lightTheme,
+      darkTheme: darkTheme,
+      themeMode: ThemeMode.light,
       home: WorkbenchPage(
         bridge: bridge,
         filePicker: filePicker,

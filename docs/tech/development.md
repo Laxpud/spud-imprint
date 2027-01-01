@@ -2,7 +2,7 @@
 
 [返回技术入口][index]
 
-核对基线：`0.2.0-dev`（提交 `60663d9`）。本文档集中维护本仓库的本地开发环境前提、测试分层、素材规范、注释语言与 Git 协作/版本约定。
+核对基线：`0.2.0-dev`（`dev` 分支提交 `6be7448`）。本文档集中维护本仓库的本地开发环境前提、测试分层、素材规范、注释语言与 Git 协作/版本约定。
 
 ## 一、本地开发与验证
 
@@ -13,16 +13,16 @@
 - `rustc 1.101.0` / `cargo 1.101.0`（`stable-x86_64-pc-windows-msvc`）
 - Visual Studio Build Tools 2026（含 VC 工具链）
 
-常用校验命令：
+常用校验命令（多平台 CI 在 `.github/workflows/ci.yml` 中以 `-D warnings` 严格执行）：
 
 ```powershell
 cargo test --workspace
-cargo clippy --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-### 2. Flutter 桌面端工具链
+### 2. Flutter 跨桌面端工具链与本地发布打包
 
-Windows 桌面端已在本机通过 Scoop 安装并核实就绪：
+当前 `app/` 已配置 Windows（`app/windows/`）、macOS（`app/macos/`）与 Linux（`app/linux/`）三端桌面宿主工程；Windows 桌面端已在本机通过 Scoop 安装并核实就绪：
 
 - Flutter `3.50.4`（channel stable）/ Dart `3.14.4`
 - 已启用 `enable-windows-desktop` 与 Windows 开发者模式（供 Cargokit 与 `file_selector` 符号链接使用）
@@ -39,7 +39,8 @@ flutter test
 flutter build windows --debug
 ```
 
-- Android SDK / NDK、Apple 签名证书与 OpenHarmony Flutter 工具链留待外部环境就绪后按需接入。
+- 本地构建并冒烟测试 Windows x64 便携发布包（原生 `colophon.exe` + Flutter 桌面 ZIP + `SHA256SUMS.txt`）可运行 [scripts/package-windows-release.ps1](../../scripts/package-windows-release.ps1)（注意避免超长 `MAX_PATH` 仓库路径触发 MSVC/Cargokit 链接限制）；macOS 与 Linux 的桌面构建与发布打包由 [release.yml](../../.github/workflows/release.yml) 矩阵承担。
+- Android SDK / NDK、Apple 签名证书、Windows 代码签名证书与 OpenHarmony Flutter 工具链留待外部环境就绪后按需接入。
 
 ### 3. 冻结 Python 原型环境（`v0.1.0-python-prototype`）
 

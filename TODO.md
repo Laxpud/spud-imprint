@@ -12,13 +12,14 @@
   - 验证：已更新 `docs/tech/`、`TODO.md`、`docs/roadmap.md` 与 `AGENTS.md`，`audit_docs.py` 全库扫描无错误无告警。
 - [x] 接入 `git-release-standard` 分支与发版规范（单源 SemVer、双语 `CHANGELOG`、`AGENTS.md` 常驻红线）
   - 验证：已以 `Cargo.toml` 为唯一版本源对齐至 `0.2.0-dev` / `0.2.0-dev+1`，新增 `scripts/sync-version.py` 与双语 `CHANGELOG`，通过 `--check` 与 `check_release_readiness.py`。
-- [ ] 升级多平台 CI 流水线并落地发布构建与 Windows 便携打包脚本
-  - 思路：在 `.github/workflows/ci.yml` 补齐 Python、Rust（`test` + `clippy`）、Flutter 与版本一致性检查；新增 `.github/workflows/release.yml`（tag 校验、多端 CLI/桌面产物与 Release 草案）及 `scripts/package-windows-release.ps1` 并完成本机打包冒烟验证。
-- [ ] 补齐 macOS / Linux Flutter 桌面宿主工程并完成跨平台 Rust / Dart 核查
-  - 思路：生成并配置 `app/macos/` 与 `app/linux/`（应用名 `Laxpud Colophon`、macOS 用户文件读写权限、Cargokit 对齐），清零 `cargo clippy --workspace --all-targets` 告警并确认 Windows 构建回归通过。
-- [ ] 落地移动端就绪的响应式窄屏/竖屏布局与媒体存储抽象层
-  - 思路：抽象桌面 `file_selector` 与未来移动端相册读写的存储能力接口；在 `< 960px` 断点提供窄屏/手机竖屏可用布局，补齐跨平台字体与快捷键、Widget 测试及宽窄屏视觉验收。
-- [ ] 核对并同步本里程碑影响的项目文档
+- [x] 升级多平台 CI 流水线并落地发布构建与 Windows 便携打包脚本
+  - 验证：已升级 `.github/workflows/ci.yml` 并新增 `.github/workflows/release.yml` 与 `scripts/package-windows-release.ps1`，YAML / PowerShell 5.1 校验及本机 Windows 便携打包冒烟测试通过。
+- [x] 补齐 macOS / Linux Flutter 桌面宿主工程并完成跨平台 Rust / Dart 核查
+  - 验证：已生成配置 `app/macos/` 与 `app/linux/`（统一 `Laxpud Colophon` / `com.laxpud.colophon`、macOS 12.0 权限与 Cargokit 对齐），清零 19 条 `cargo clippy --workspace --all-targets` 告警并同步 `app/analysis_options.yaml`。
+- [x] 落地移动端就绪的响应式窄屏/竖屏布局与媒体存储抽象层
+  - 验证：已新增 `MediaStorageService` / `StorageCapabilities`、`< 960px` 紧凑竖屏布局与跨平台字体/快捷键适配，通过 `app/test/responsive_and_platform_test.dart` 及宽/窄/平板 5 组截图视觉验收。
+- [x] 核对并同步本里程碑影响的项目文档
+  - 验证：已同步双语 `CHANGELOG`、`docs/tech/` 源码映射与 `TODO.md`，`audit_docs.py --strict`、`check_release_readiness.py --strict` 与 `sync-version.py --check` 全部通过。
 
 #### 延后项（依赖外部环境、签名证书或专用工具链）
 

@@ -2,7 +2,7 @@
 
 [返回技术入口][index]
 
-> 适用基线：`v0.1.0-python-prototype`（提交 `e4fe2c7`，已冻结参考；Laxpud Colophon 已采用原生 Rust CLI 与 Flutter 桌面端，本页仅保留旧版 Python 原型的 PyInstaller 打包记录）。
+> 适用基线：`v0.1.0-python-prototype`（提交 `e4fe2c7`，已冻结参考）。当前 Laxpud Colophon 的原生 Rust CLI 与 Flutter 跨桌面端打包已迁至 [scripts/package-windows-release.ps1](../../scripts/package-windows-release.ps1)（Windows x64 本地便携 ZIP、`SHA256SUMS.txt` 与解压冒烟测试）及 [.github/workflows/release.yml](../../.github/workflows/release.yml)（多平台发布流水线）；本页仅保留旧版 Python 原型的 PyInstaller 打包记录。
 
 本文档记录第 9 项 Windows CLI 打包验证流程。当前目标是先验证 Python CLI 可以作为便携可执行文件分发；正式版本号、安装器、签名、GitHub Release 和跨平台自动构建留到后续发布流程处理。
 

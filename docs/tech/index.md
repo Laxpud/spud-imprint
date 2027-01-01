@@ -1,6 +1,6 @@
 # 技术文档
 
-核对基线：`0.2.0-dev`（提交 `60663d9`，阶段 2 完成 / 阶段 3 进行中）。当前任务见 [TODO.md][todo]，后续里程碑与 Backlog 见 [roadmap.md][roadmap]，对外变更见[变更记录][changelog]（[English][changelog-en]）。
+核对基线：`0.2.0-dev`（`dev` 分支提交 `6be7448`，阶段 3 近期任务已落地）。当前任务见 [TODO.md][todo]，后续里程碑与 Backlog 见 [roadmap.md][roadmap]，对外变更见[变更记录][changelog]（[English][changelog-en]）。
 
 先读[架构说明][architecture]，再按需要查阅开发者实操或已冻结的基线资料：
 

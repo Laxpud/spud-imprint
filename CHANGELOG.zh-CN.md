@@ -39,6 +39,7 @@
 
 ### 修复
 
+- 保持检查器滑块、分段/快捷按钮与照片队列侧栏在选中、激活及内联数值编辑态下恒定使用 `FontWeight.w400` 与一致的 `Microsoft YaHei UI` 字体参数，修复 Windows DirectWrite 字重切换引发的字体回退变形与编辑态基线偏移。
 - 清零 `colophon-core` 源码与集成测试中的全部 `cargo clippy --workspace --all-targets` 告警，使多平台 CI 可无告警执行 `-D warnings`。
 
 ## [0.1.0-python-prototype] - 2026-06-08

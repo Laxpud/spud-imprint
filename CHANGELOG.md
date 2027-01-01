@@ -39,6 +39,7 @@ Public user-facing release notes in reverse chronological order.
 
 ### Fixed
 
+- Keep constant `FontWeight.w400` and consistent `Microsoft YaHei UI` typography across selected, active, and inline-editing states in inspector sliders, segmented/choice buttons, and the photo queue sidebar to prevent Windows DirectWrite font fallback and baseline shifts.
 - Resolve all `cargo clippy --workspace --all-targets` warnings across `colophon-core` source and integration tests so multi-OS CI enforces `-D warnings` cleanly.
 
 ## [0.1.0-python-prototype] - 2026-06-08

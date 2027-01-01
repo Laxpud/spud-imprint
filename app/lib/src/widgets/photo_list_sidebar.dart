@@ -149,9 +149,10 @@ class PhotoListSidebar extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: selected
-                                ? FontWeight.w600
-                                : FontWeight.w400,
+                            fontWeight: FontWeight.w400,
+                            color: selected
+                                ? colorScheme.primary
+                                : colorScheme.onSurface,
                           ),
                         ),
                         subtitle: Text(
@@ -159,6 +160,7 @@ class PhotoListSidebar extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w400,
                             color: selected
                                 ? colorScheme.primary.withValues(alpha: 0.85)
                                 : colorScheme.onSurfaceVariant,

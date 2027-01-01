@@ -254,6 +254,13 @@ void main() {
       expect(tiles[0].selected, isFalse);
       expect(tiles[1].selected, isTrue);
 
+      // Selected and unselected titles both stay FontWeight.w400 to avoid Windows font shift.
+      final titleA = tester.widget<Text>(find.text('a.png'));
+      final titleB = tester.widget<Text>(find.text('b.png'));
+      expect(titleA.style?.fontWeight, equals(FontWeight.w400));
+      expect(titleB.style?.fontWeight, equals(FontWeight.w400));
+      expect(titleA.style?.fontFamily, equals(titleB.style?.fontFamily));
+
       // Trigger add buttons & drawer close.
       await tester.tap(find.text('添加照片'));
       await tester.tap(find.text('添加目录'));

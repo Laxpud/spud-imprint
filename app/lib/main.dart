@@ -1350,9 +1350,7 @@ class _CompactPhotoBar extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: textTheme.bodySmall?.copyWith(
-                            fontWeight: selectedPath != null
-                                ? FontWeight.w600
-                                : FontWeight.w400,
+                            fontWeight: FontWeight.w400,
                             color: selectedPath != null
                                 ? colorScheme.onSurface
                                 : colorScheme.onSurfaceVariant,

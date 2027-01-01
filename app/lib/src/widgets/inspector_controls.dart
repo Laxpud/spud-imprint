@@ -80,6 +80,7 @@ class InspectorSegmentedControl<T> extends StatelessWidget {
     InspectorSegment<T> segment,
     ColorScheme colorScheme,
   ) {
+    final textTheme = Theme.of(context).textTheme;
     final selected = segment.value == value;
     final foreground = selected
         ? colorScheme.onSecondaryContainer
@@ -107,10 +108,11 @@ class InspectorSegmentedControl<T> extends StatelessWidget {
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: (textTheme.bodySmall ?? const TextStyle()).copyWith(
                 fontSize: 12,
                 height: 1.15,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                letterSpacing: 0,
+                fontWeight: FontWeight.w400,
                 color: foreground,
               ),
             ),
@@ -168,7 +170,9 @@ class InspectorChoiceButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
 
     return Semantics(
       button: true,
@@ -197,10 +201,11 @@ class InspectorChoiceButton extends StatelessWidget {
                   label,
                   maxLines: 1,
                   softWrap: false,
-                  style: TextStyle(
+                  style: (textTheme.bodySmall ?? const TextStyle()).copyWith(
                     fontSize: 12,
                     height: 1.15,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    letterSpacing: 0,
+                    fontWeight: FontWeight.w400,
                     color: selected
                         ? colorScheme.onSecondaryContainer
                         : colorScheme.onSurface,
@@ -722,13 +727,13 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
                                 maxLines: 1,
                                 softWrap: false,
                                 overflow: TextOverflow.ellipsis,
-                                style: textTheme.bodySmall?.copyWith(
+                                style: (textTheme.bodySmall ?? const TextStyle())
+                                    .copyWith(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w400,
                                   color: _isActive
                                       ? colorScheme.primary
                                       : colorScheme.onSurface,
-                                  fontWeight: _isActive
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
                                 ),
                               ),
                             ),
@@ -840,15 +845,22 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
     ColorScheme colorScheme,
     TextTheme textTheme,
   ) {
-    final valueTextStyle = textTheme.labelSmall?.copyWith(
+    final valueTextStyle = (textTheme.bodySmall ?? const TextStyle()).copyWith(
       fontSize: 12,
-      height: 1.15,
+      fontWeight: FontWeight.w400,
+      letterSpacing: 0,
+      height: 1.2,
       color: _isEditing
           ? colorScheme.onSurface
           : (_valueHovered || _isActive)
           ? colorScheme.primary
           : colorScheme.onSurfaceVariant,
       fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    const valueStrutStyle = StrutStyle(
+      fontSize: 12,
+      height: 1.2,
+      forceStrutHeight: true,
     );
 
     return Tooltip(
@@ -901,28 +913,48 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: _editController,
-                          focusNode: _editFocusNode,
-                          textAlign: TextAlign.right,
-                          textInputAction: TextInputAction.done,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
+                        child: Transform.translate(
+                          offset: Offset(widget.unit == 'ratio' ? 1.5 : 0.0, 0),
+                          child: Theme(
+                            data: Theme.of(
+                              context,
+                            ).copyWith(visualDensity: VisualDensity.standard),
+                            child: TextField(
+                              controller: _editController,
+                              focusNode: _editFocusNode,
+                              textAlign: TextAlign.right,
+                              textAlignVertical: TextAlignVertical.center,
+                              textInputAction: TextInputAction.done,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              maxLines: 1,
+                              style: valueTextStyle,
+                              strutStyle: valueStrutStyle,
+                              cursorHeight: 13,
+                              cursorWidth: 1.0,
+                              scrollPadding: EdgeInsets.zero,
+                              decoration: const InputDecoration(
+                                isCollapsed: true,
+                                isDense: true,
+                                contentPadding: EdgeInsets.zero,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                              ),
+                              onSubmitted: (_) => _commitEdit(),
+                            ),
                           ),
-                          maxLines: 1,
-                          style: valueTextStyle,
-                          cursorHeight: 13,
-                          cursorWidth: 1.2,
-                          decoration: const InputDecoration.collapsed(
-                            hintText: null,
-                          ),
-                          onSubmitted: (_) => _commitEdit(),
                         ),
                       ),
                       if (widget.unit == 'ratio')
                         Text(
                           '%',
-                          style: valueTextStyle?.copyWith(
+                          maxLines: 1,
+                          softWrap: false,
+                          strutStyle: valueStrutStyle,
+                          style: valueTextStyle.copyWith(
                             color: colorScheme.onSurfaceVariant,
                           ),
                         ),
@@ -934,6 +966,7 @@ class _PrecisionSliderState extends State<PrecisionSlider> {
                     softWrap: false,
                     overflow: TextOverflow.clip,
                     textAlign: TextAlign.right,
+                    strutStyle: valueStrutStyle,
                     style: valueTextStyle,
                   ),
           ),

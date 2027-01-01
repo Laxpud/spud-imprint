@@ -924,4 +924,181 @@ void main() {
       },
     );
   });
+
+  group('Windows selection & editing typography stability', () {
+    testWidgets(
+      'PrecisionSlider title, value box (resting vs editing), InspectorSegmentedControl, and InspectorChoiceButton keep constant fontWeight, fontSize, letterSpacing, and fontFamily across selection/activation',
+      (WidgetTester tester) async {
+        var sliderValue = 0.04;
+        var selectedSegment = 'shadow';
+        var selectedShortcut = 'bottom_center';
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: applyColophonInputTheme(
+              buildColophonTheme(platform: TargetPlatform.windows),
+            ),
+            home: Scaffold(
+              body: SizedBox(
+                width: 340,
+                child: StatefulBuilder(
+                  builder: (context, setState) {
+                    return ListView(
+                      padding: const EdgeInsets.all(12),
+                      children: [
+                        const Text('外部失焦区'),
+                        const SizedBox(height: 8),
+                        PrecisionSlider(
+                          label: '字号',
+                          value: sliderValue,
+                          min: 0.008,
+                          max: 0.08,
+                          valueLabel:
+                              '${(sliderValue * 100).toStringAsFixed(1)}%',
+                          onChanged: (v) => setState(() => sliderValue = v),
+                        ),
+                        const SizedBox(height: 12),
+                        InspectorSegmentedControl<String>(
+                          segments: const [
+                            InspectorSegment(value: 'off', label: '关闭'),
+                            InspectorSegment(value: 'shadow', label: '柔和阴影'),
+                            InspectorSegment(value: 'scrim', label: '羽化暗晕'),
+                          ],
+                          value: selectedSegment,
+                          onChanged: (v) => setState(() => selectedSegment = v),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            InspectorChoiceButton(
+                              label: '左下',
+                              selected: selectedShortcut == 'bottom_left',
+                              onTap: () => setState(
+                                () => selectedShortcut = 'bottom_left',
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            InspectorChoiceButton(
+                              label: '中下',
+                              selected: selectedShortcut == 'bottom_center',
+                              onTap: () => setState(
+                                () => selectedShortcut = 'bottom_center',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1. PrecisionSlider title stays FontWeight.w400 before and after activation.
+        final inactiveTitleStyle = tester.widget<Text>(find.text('字号')).style!;
+        expect(inactiveTitleStyle.fontWeight, equals(FontWeight.w400));
+        expect(inactiveTitleStyle.fontFamily, equals('Microsoft YaHei UI'));
+
+        // Capture resting value box typography and vertical center before editing.
+        final restingValueFinder = find.text('4.0%');
+        final restingValueText = tester.widget<Text>(restingValueFinder);
+        final restingValueCenterY = tester.getCenter(restingValueFinder).dy;
+        final restingValueStyle = restingValueText.style!;
+        expect(restingValueStyle.fontWeight, equals(FontWeight.w400));
+        expect(restingValueStyle.fontSize, equals(12.0));
+        expect(restingValueStyle.letterSpacing, equals(0.0));
+        expect(restingValueStyle.height, equals(1.2));
+        expect(restingValueStyle.fontFamily, equals('Microsoft YaHei UI'));
+        expect(restingValueText.strutStyle?.fontSize, equals(12.0));
+        expect(restingValueText.strutStyle?.height, equals(1.2));
+        expect(restingValueText.strutStyle?.forceStrutHeight, isTrue);
+
+        // Activate slider by tapping title.
+        await tester.tap(find.text('字号'));
+        await tester.pumpAndSettle();
+        final activeTitleStyle = tester.widget<Text>(find.text('字号')).style!;
+        expect(activeTitleStyle.fontWeight, equals(FontWeight.w400));
+        expect(activeTitleStyle.fontWeight, equals(inactiveTitleStyle.fontWeight));
+        expect(activeTitleStyle.fontFamily, equals(inactiveTitleStyle.fontFamily));
+        expect(activeTitleStyle.fontSize, equals(inactiveTitleStyle.fontSize));
+
+        // Enter inline editing mode on value box and compare style, strutStyle, and vertical alignment with resting mode.
+        await tester.tap(find.text('4.0%'));
+        await tester.pumpAndSettle();
+        final editingFieldFinder = find.byType(TextField);
+        final editingField = tester.widget<TextField>(editingFieldFinder);
+        final editingValueStyle = editingField.style!;
+        expect(editingValueStyle.fontWeight, equals(restingValueStyle.fontWeight));
+        expect(editingValueStyle.fontSize, equals(restingValueStyle.fontSize));
+        expect(
+          editingValueStyle.letterSpacing,
+          equals(restingValueStyle.letterSpacing),
+        );
+        expect(editingValueStyle.height, equals(restingValueStyle.height));
+        expect(editingValueStyle.fontFamily, equals(restingValueStyle.fontFamily));
+        expect(editingField.strutStyle, equals(restingValueText.strutStyle));
+        expect(editingField.decoration?.isCollapsed, isTrue);
+        expect(editingField.decoration?.contentPadding, equals(EdgeInsets.zero));
+
+        final editableTextCenterY = tester
+            .getCenter(find.byType(EditableText))
+            .dy;
+        final suffixPercentFinder = find.text('%');
+        final suffixPercentCenterY = tester.getCenter(suffixPercentFinder).dy;
+        expect(editableTextCenterY, closeTo(suffixPercentCenterY, 0.5));
+        expect(editableTextCenterY, closeTo(restingValueCenterY, 0.5));
+
+        final suffixPercent = tester.widget<Text>(suffixPercentFinder);
+        expect(suffixPercent.style?.fontWeight, equals(restingValueStyle.fontWeight));
+        expect(suffixPercent.style?.fontSize, equals(restingValueStyle.fontSize));
+        expect(
+          suffixPercent.style?.letterSpacing,
+          equals(restingValueStyle.letterSpacing),
+        );
+        expect(suffixPercent.style?.fontFamily, equals(restingValueStyle.fontFamily));
+        expect(suffixPercent.strutStyle, equals(restingValueText.strutStyle));
+
+        // Exit edit mode before testing segmented & choice buttons.
+        await tester.tap(find.text('外部失焦区'));
+        await tester.pumpAndSettle();
+
+        // 2. InspectorSegmentedControl keeps FontWeight.w400 and bodySmall fontFamily across selection toggle.
+        final shadowBefore = tester.widget<Text>(find.text('柔和阴影')).style!;
+        final scrimBefore = tester.widget<Text>(find.text('羽化暗晕')).style!;
+        expect(shadowBefore.fontWeight, equals(FontWeight.w400));
+        expect(scrimBefore.fontWeight, equals(FontWeight.w400));
+        expect(shadowBefore.fontFamily, equals('Microsoft YaHei UI'));
+        expect(scrimBefore.fontFamily, equals('Microsoft YaHei UI'));
+
+        await tester.tap(find.text('羽化暗晕'));
+        await tester.pumpAndSettle();
+        final shadowAfter = tester.widget<Text>(find.text('柔和阴影')).style!;
+        final scrimAfter = tester.widget<Text>(find.text('羽化暗晕')).style!;
+        expect(shadowAfter.fontWeight, equals(FontWeight.w400));
+        expect(scrimAfter.fontWeight, equals(FontWeight.w400));
+        expect(shadowAfter.fontFamily, equals(shadowBefore.fontFamily));
+        expect(scrimAfter.fontFamily, equals(scrimBefore.fontFamily));
+
+        // 3. InspectorChoiceButton keeps FontWeight.w400 and bodySmall fontFamily across selection toggle.
+        final leftBefore = tester.widget<Text>(find.text('左下')).style!;
+        final midBefore = tester.widget<Text>(find.text('中下')).style!;
+        expect(leftBefore.fontWeight, equals(FontWeight.w400));
+        expect(midBefore.fontWeight, equals(FontWeight.w400));
+        expect(leftBefore.fontFamily, equals('Microsoft YaHei UI'));
+        expect(midBefore.fontFamily, equals('Microsoft YaHei UI'));
+
+        await tester.tap(find.text('左下'));
+        await tester.pumpAndSettle();
+        final leftAfter = tester.widget<Text>(find.text('左下')).style!;
+        final midAfter = tester.widget<Text>(find.text('中下')).style!;
+        expect(leftAfter.fontWeight, equals(FontWeight.w400));
+        expect(midAfter.fontWeight, equals(FontWeight.w400));
+        expect(leftAfter.fontFamily, equals(leftBefore.fontFamily));
+        expect(midAfter.fontFamily, equals(midBefore.fontFamily));
+      },
+    );
+  });
 }

@@ -7,7 +7,7 @@ A batch photo framing, imprint, and watermark tool for print, social sharing, an
 ## Current Status
 
 - The working code currently in this repository is the Python + Pillow CLI (`v0.1.0-python-prototype`), accompanied by a minimal Tauri 2 desktop prototype under `gui/`. Both are frozen as the reference baseline.
-- **Laxpud Colophon** Phase 1 (Rust `crates/colophon-core` and native `colophon-cli`) and Phase 2 (Windows Flutter desktop workbench under `app/` wired via `crates/colophon-ffi` and `flutter_rust_bridge`) are complete, supporting v2 TOML/JSON schemas, print/social/video/original profiles, ICC transforms, EXIF policies, `cosmic-text` typography, `resvg` SVG logos, same-kernel preview rendering, drag micro-adjustment, and cancellable batch export. Multi-platform expansion and release packaging (Phase 3) are planned next. See [Architecture](docs/tech/architecture.md), [v2 Schema Spec](docs/specs/spec-2026-12-27-config-schema.md), and [Roadmap](docs/roadmap.md).
+- **Laxpud Colophon** Phase 1 (Rust `crates/colophon-core` and native `colophon-cli`) and Phase 2 (Windows Flutter desktop workbench under `app/` wired via `crates/colophon-ffi` and `flutter_rust_bridge`) are complete, supporting v2 TOML/JSON schemas, print/social/video/original profiles, ICC transforms, EXIF policies, `cosmic-text` typography, `resvg` SVG logos, same-kernel preview rendering, drag micro-adjustment, and cancellable batch export. Phase 3 (multi-platform desktop/mobile-ready expansion, CI, and release packaging) is now in progress. See [Architecture](docs/tech/architecture.md), [v2 Schema Spec](docs/specs/spec-2026-12-27-config-schema.md), and [Roadmap](docs/roadmap.md).
 
 ## Environment Setup
 
@@ -54,6 +54,7 @@ cargo run --release -p colophon-cli -- run `
 
 - [Current Tasks (TODO)](TODO.md)
 - [Roadmap & Backlog](docs/roadmap.md)
+- [Changelog](CHANGELOG.md)
 - [Usage Guide](docs/usage.md)
 - [v1 CLI & Config Reference](docs/reference.md)
 - [v2 Config & Output Profile Spec](docs/specs/spec-2026-12-27-config-schema.md)

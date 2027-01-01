@@ -90,7 +90,7 @@ local/real-tests/output/
 
 ## 五、Git 分支、版本同步与提交约定
 
-- **分支纪律**：`main` 仅保留正式发布态与不可变 `vX.Y.Z` tag；日常开发在 `dev` 进行，大改动或并行任务按需从 `dev` 拉特性分支（`feat/*`、`fix/*`、`refactor/*`）或 `git worktree` 完成后合回 `dev`。准备发版时显式调用 `git-release-standard` 执行只读预检与发布清单。
+- **分支纪律**：`main` 仅保留正式发布态与不可变 `vX.Y.Z` tag；日常开发在 `dev` 进行，大改动或并行任务按需从 `dev` 拉特性分支（`feat/*`、`fix/*`、`refactor/*`）或 `git worktree` 完成后合回 `dev`。新克隆仓库可执行 `git config core.hooksPath .githooks` 启用主分支 `pre-commit` 防护钩子；准备发版时显式调用 `git-release-standard` 执行只读预检与发布清单。
 - **单一版本源**：`Cargo.toml` 的 `[workspace.package].version` 是唯一版本源，`crates/*/Cargo.toml` 通过 `version.workspace = true` 继承，`app/pubspec.yaml` 由 [scripts/sync-version.py](../../scripts/sync-version.py) 同步为 `<semver>+<build_number>`（`pyproject.toml` 冻结于 `v0.1.0-python-prototype`，不参与同步）。常用命令：
 
 ```powershell
